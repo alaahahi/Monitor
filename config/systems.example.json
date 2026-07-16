@@ -1,0 +1,33 @@
+{
+  "poll_defaults": {
+    "interval_sec": 60,
+    "timeout_sec": 12,
+    "overview_path": "/monitor/api/overview",
+    "status_path": "/monitor/api/status",
+    "alerts_path": "/monitor/api/alerts",
+    "laravel_logs_path": "/monitor/api/laravel-logs",
+    "laravel_log_files_path": "/monitor/api/laravel-log-files"
+  },
+  "systems": [
+    {
+      "id": "shipping",
+      "name": "Shipping ERP",
+      "base_url": "https://main.salam-jalal-co.intellij-app.com",
+      "enabled": true,
+      "poll_interval_sec": 60,
+      "timeout_sec": 12,
+      "tags": ["erp", "production"],
+      "color": "#38bdf8",
+      "notes": "المصدر الأصلي لموديل app/Monitor — عدّل الرابط إن لزم"
+    },
+    {
+      "id": "example-cms",
+      "name": "CMS Example",
+      "base_url": "https://cms.example.com",
+      "enabled": false,
+      "tags": ["cms"],
+      "color": "#a78bfa",
+      "notes": "فعّل بعد تثبيت الموديل واختبار /monitor/api/overview"
+    }
+  ]
+}

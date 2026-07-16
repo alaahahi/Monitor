@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class HubSystem extends Model
+{
+    use SoftDeletes;
+
+    protected $fillable = [
+        'slug',
+        'project_key',
+        'name',
+        'base_url',
+        'enabled',
+        'poll_interval_sec',
+        'timeout_sec',
+        'tags',
+        'color',
+        'notes',
+        'last_ok_at',
+        'last_error',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'enabled' => 'boolean',
+            'tags' => 'array',
+            'poll_interval_sec' => 'integer',
+            'timeout_sec' => 'integer',
+            'last_ok_at' => 'datetime',
+        ];
+    }
+
+    public function normalizedBaseUrl(): string
+    {
+        return rtrim((string) $this->base_url, '/');
+    }
+
+    /**
+     * Shape expected by MonitorPoller.
+     *
+     * @return array<string, mixed>
+     */
+    public function toPollArray(): array
+    {
+        $defaults = config('systems.poll_defaults', []);
+
+        return [
+            'id' => $this->slug,
+            'db_id' => $this->id,
+            'project_key' => $this->project_key,
+            'name' => $this->name,
+            'base_url' => $this->normalizedBaseUrl(),
+            'enabled' => $this->enabled,
+            'poll_interval_sec' => $this->poll_interval_sec,
+            'timeout_sec' => $this->timeout_sec,
+            'tags' => $this->tags ?? [],
+            'color' => $this->color ?: '#38bdf8',
+            'notes' => $this->notes,
+            'paths' => [
+                'overview' => $defaults['overview_path'] ?? '/monitor/api/overview',
+                'status' => $defaults['status_path'] ?? '/monitor/api/status',
+                'alerts' => $defaults['alerts_path'] ?? '/monitor/api/alerts',
+                'laravel_logs' => $defaults['laravel_logs_path'] ?? '/monitor/api/laravel-logs',
+                'laravel_log_files' => $defaults['laravel_log_files_path'] ?? '/monitor/api/laravel-log-files',
+            ],
+        ];
+    }
+}

@@ -1,0 +1,37 @@
+<?php
+
+return [
+
+    'config_path' => env('HUB_SYSTEMS_CONFIG', 'systems.json'),
+
+    'poll_interval' => (int) env('HUB_POLL_INTERVAL', 60),
+
+    'http_timeout' => (int) env('HUB_HTTP_TIMEOUT', 12),
+
+    'cache_ttl' => (int) env('HUB_CACHE_TTL', 55),
+
+    'poll_defaults' => [
+        'interval_sec' => (int) env('HUB_POLL_INTERVAL', 60),
+        'timeout_sec' => (int) env('HUB_HTTP_TIMEOUT', 12),
+        'overview_path' => '/monitor/api/overview',
+        'status_path' => '/monitor/api/status',
+        'alerts_path' => '/monitor/api/alerts',
+        'laravel_logs_path' => '/monitor/api/laravel-logs',
+        'laravel_log_files_path' => '/monitor/api/laravel-log-files',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Known project templates (same codebase, many URLs/instances)
+    |--------------------------------------------------------------------------
+    */
+    'project_templates' => [
+        'shipping' => ['name' => 'Shipping ERP', 'color' => '#38bdf8'],
+        'vinstack-lite' => ['name' => 'VinStack Lite', 'color' => '#34d399'],
+        'wa-queue' => ['name' => 'WA Queue', 'color' => '#fbbf24'],
+        'copart' => ['name' => 'Copart', 'color' => '#f472b6'],
+        'carsale' => ['name' => 'Car Sale', 'color' => '#a78bfa'],
+        'pos' => ['name' => 'POS', 'color' => '#fb923c'],
+    ],
+
+];
