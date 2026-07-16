@@ -93,7 +93,12 @@
                     <div class="kv">
                         <div>
                             <div class="k">Threads</div>
-                            <div>{{ $status['threads_connected'] ?? '—' }}</div>
+                            <div>
+                                @php
+                                    $threads = $status['threads_connected'] ?? data_get($summary, 'threads_connected');
+                                @endphp
+                                {{ $threads === null || $threads === '' ? '—' : $threads }}
+                            </div>
                         </div>
                         <div>
                             <div class="k">Memory</div>
@@ -124,6 +129,17 @@
                             <div>{{ $system['latency_ms'] !== null ? $system['latency_ms'].'ms' : '—' }}</div>
                         </div>
                     </div>
+                    @if(!empty($status['driver']))
+                        <div class="meta" style="margin-top:8px;">
+                            DB: {{ $status['driver'] }}
+                            @if(($status['supported'] ?? true) === false)
+                                · Threads غير مدعوم على هذا السائق
+                            @endif
+                            @if(!empty($status['error']))
+                                · {{ \Illuminate\Support\Str::limit($status['error'], 80) }}
+                            @endif
+                        </div>
+                    @endif
 
                     @if(!empty($system['error']))
                         <div class="error-line">{{ \Illuminate\Support\Str::limit($system['error'], 120) }}</div>

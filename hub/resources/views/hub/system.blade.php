@@ -40,7 +40,10 @@
     <div class="stats" style="margin-bottom:20px;">
         <div class="stat">
             <div class="label">Threads</div>
-            <div class="value" style="font-size:1.3rem;">{{ $status['threads_connected'] ?? '—' }}</div>
+            <div class="value" style="font-size:1.3rem;">
+                @php $threads = $status['threads_connected'] ?? data_get($summary, 'threads_connected'); @endphp
+                {{ $threads === null || $threads === '' ? '—' : $threads }}
+            </div>
         </div>
         <div class="stat">
             <div class="label">Memory</div>
