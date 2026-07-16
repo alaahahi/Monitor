@@ -3,7 +3,6 @@
 namespace App\Http\Requests\Hub;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreHubSystemRequest extends FormRequest
 {
