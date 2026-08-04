@@ -16,16 +16,21 @@ class HubSystemsController extends Controller
         protected HubSystemService $service
     ) {}
 
-    public function index(): View
+    public function index(\Illuminate\Http\Request $request): View
     {
-        $systems = HubSystem::query()
+        $perPage = min(50, max(5, (int) $request->query('per_page', 20)));
+
+        $systems = \App\Models\HubSystem::query()
             ->orderBy('project_key')
             ->orderBy('name')
-            ->get()
-            ->groupBy('project_key');
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $groups = $systems->getCollection()->groupBy('project_key');
 
         return view('hub.systems.index', [
-            'groups' => $systems,
+            'paginator' => $systems,
+            'groups' => $groups,
             'templates' => config('systems.project_templates', []),
         ]);
     }

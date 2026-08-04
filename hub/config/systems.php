@@ -10,6 +10,8 @@ return [
 
     'cache_ttl' => (int) env('HUB_CACHE_TTL', 55),
 
+    'clear_token' => env('HUB_CLEAR_TOKEN', env('MONITOR_CLEAR_TOKEN', '')),
+
     'poll_defaults' => [
         'interval_sec' => (int) env('HUB_POLL_INTERVAL', 60),
         'timeout_sec' => (int) env('HUB_HTTP_TIMEOUT', 12),
@@ -18,6 +20,8 @@ return [
         'alerts_path' => '/monitor/api/alerts',
         'laravel_logs_path' => '/monitor/api/laravel-logs',
         'laravel_log_files_path' => '/monitor/api/laravel-log-files',
+        'clear_logs_path' => '/monitor/api/clear-logs',
+        'license_status_path' => '/api/license/status',
     ],
 
     /*

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class HubSystem extends Model
@@ -33,6 +34,11 @@ class HubSystem extends Model
             'timeout_sec' => 'integer',
             'last_ok_at' => 'datetime',
         ];
+    }
+
+    public function licenses(): HasMany
+    {
+        return $this->hasMany(HubLicense::class, 'hub_system_id');
     }
 
     public function normalizedBaseUrl(): string
@@ -67,6 +73,8 @@ class HubSystem extends Model
                 'alerts' => $defaults['alerts_path'] ?? '/monitor/api/alerts',
                 'laravel_logs' => $defaults['laravel_logs_path'] ?? '/monitor/api/laravel-logs',
                 'laravel_log_files' => $defaults['laravel_log_files_path'] ?? '/monitor/api/laravel-log-files',
+                'clear_logs' => $defaults['clear_logs_path'] ?? '/monitor/api/clear-logs',
+                'license_status' => $defaults['license_status_path'] ?? '/api/license/status',
             ],
         ];
     }

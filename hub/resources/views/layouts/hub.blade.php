@@ -3,165 +3,212 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title', 'مراقبة الأنظمة المركزية') — {{ config('app.name') }}</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Monitor Hub') — {{ config('app.name', 'Monitor Hub') }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg: #0b1220;
-            --bg-elevated: #121a2b;
-            --bg-card: #162033;
-            --border: #243049;
-            --text: #e8eef9;
-            --muted: #94a3b8;
-            --ok: #22c55e;
-            --bad: #ef4444;
-            --warn: #f59e0b;
-            --accent: #38bdf8;
+            --bg: #0a1018;
+            --bg-2: #101826;
+            --panel: #141e2e;
+            --panel-2: #1a2538;
+            --border: #2a3a52;
+            --text: #edf2f7;
+            --muted: #8fa3bf;
+            --ok: #3dd68c;
+            --bad: #f07178;
+            --warn: #e6b450;
+            --accent: #39bae6;
+            --accent-2: #59c2ff;
+            --sidebar: #0d1522;
+            --radius: 10px;
+            --shadow: 0 8px 24px rgba(0,0,0,.28);
         }
         * { box-sizing: border-box; }
         body {
             margin: 0;
-            font-family: "Segoe UI", Tahoma, Arial, sans-serif;
-            background: radial-gradient(1200px 600px at 80% -10%, #1a2744 0%, var(--bg) 55%);
-            color: var(--text);
             min-height: 100vh;
+            font-family: "IBM Plex Sans Arabic", Tahoma, sans-serif;
+            background:
+                radial-gradient(900px 420px at 100% -10%, rgba(57,186,230,.12), transparent 55%),
+                radial-gradient(700px 380px at 0% 100%, rgba(61,214,140,.06), transparent 50%),
+                var(--bg);
+            color: var(--text);
         }
         a { color: inherit; text-decoration: none; }
-        .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 16px 48px; }
-        .header {
-            display: flex; flex-wrap: wrap; gap: 16px;
-            align-items: center; justify-content: space-between;
-            margin-bottom: 24px;
+        .shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+        .sidebar {
+            background: linear-gradient(180deg, var(--sidebar), #0b121c);
+            border-left: 1px solid var(--border);
+            padding: 20px 14px;
+            position: sticky; top: 0; height: 100vh;
         }
-        .header h1 { margin: 0; font-size: 1.45rem; font-weight: 700; }
-        .meta { color: var(--muted); font-size: 0.9rem; }
+        .brand { padding: 8px 10px 22px; }
+        .brand-name { font-size: 1.15rem; font-weight: 700; letter-spacing: .2px; }
+        .brand-sub { color: var(--muted); font-size: .8rem; margin-top: 4px; }
+        .side-nav { display: grid; gap: 4px; }
+        .side-nav a {
+            display: flex; align-items: center; gap: 10px;
+            padding: 11px 12px; border-radius: 8px; color: var(--muted);
+            transition: background .15s, color .15s;
+        }
+        .side-nav a:hover, .side-nav a.active {
+            background: rgba(57,186,230,.12); color: var(--text);
+        }
+        .side-nav .dot {
+            width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .7;
+        }
+        .main { padding: 22px 22px 48px; min-width: 0; }
+        .topbar {
+            display: flex; flex-wrap: wrap; gap: 12px;
+            align-items: center; justify-content: space-between;
+            margin-bottom: 18px;
+        }
+        .topbar h1 { margin: 0; font-size: 1.35rem; font-weight: 700; }
+        .meta { color: var(--muted); font-size: .9rem; }
         .btn {
-            display: inline-flex; align-items: center; gap: 8px;
-            background: #1d4ed8; color: #fff; border: 0;
-            border-radius: 8px; padding: 10px 16px; cursor: pointer;
-            font-size: 0.95rem;
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            background: #0d6efd; color: #fff; border: 0; border-radius: 8px;
+            padding: 9px 14px; cursor: pointer; font: inherit; font-size: .9rem;
+            transition: filter .15s, transform .15s;
         }
         .btn:hover { filter: brightness(1.08); }
-        .btn-ghost {
-            background: transparent; border: 1px solid var(--border); color: var(--text);
-        }
+        .btn:active { transform: translateY(1px); }
+        .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+        .btn-danger { background: #b42318; }
+        .btn-warn { background: #9a6700; }
+        .btn-sm { padding: 6px 10px; font-size: .8rem; }
         .stats {
-            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 12px; margin-bottom: 20px;
+            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px; margin-bottom: 18px;
         }
         .stat {
-            background: var(--bg-elevated); border: 1px solid var(--border);
-            border-radius: 12px; padding: 14px 16px;
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow);
         }
-        .stat .label { color: var(--muted); font-size: 0.85rem; }
-        .stat .value { font-size: 1.6rem; font-weight: 700; margin-top: 4px; }
-        .stat.online .value { color: var(--ok); }
-        .stat.offline .value { color: var(--bad); }
-        .alerts {
-            background: var(--bg-elevated); border: 1px solid var(--border);
-            border-radius: 12px; padding: 14px 16px; margin-bottom: 20px;
+        .stat .label { color: var(--muted); font-size: .82rem; }
+        .stat .value { font-size: 1.55rem; font-weight: 700; margin-top: 4px; }
+        .stat.ok .value { color: var(--ok); }
+        .stat.bad .value { color: var(--bad); }
+        .stat.warn .value { color: var(--warn); }
+        .panel {
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px;
+            box-shadow: var(--shadow);
         }
-        .alerts h2 { margin: 0 0 12px; font-size: 1rem; }
-        .alert-row {
-            display: grid; grid-template-columns: 120px 1fr auto;
-            gap: 10px; padding: 8px 0; border-top: 1px solid var(--border);
-            font-size: 0.9rem;
-        }
-        .badge {
-            display: inline-block; padding: 2px 8px; border-radius: 999px;
-            font-size: 0.75rem; background: #1e293b; border: 1px solid var(--border);
-        }
+        .panel h2 { margin: 0 0 12px; font-size: 1rem; }
         .grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 14px;
+            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+            gap: 12px;
         }
         .card {
-            background: var(--bg-card); border: 1px solid var(--border);
-            border-radius: 14px; padding: 16px; transition: border-color .15s, transform .15s;
-            position: relative; overflow: hidden;
+            background: var(--panel-2); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 14px; position: relative; overflow: hidden;
+            transition: border-color .15s, transform .15s;
         }
-        .card:hover { border-color: #3b82f6; transform: translateY(-2px); }
+        .card:hover { border-color: var(--accent); transform: translateY(-2px); }
         .card::before {
-            content: ""; position: absolute; inset: 0 auto 0 0; width: 4px;
+            content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
             background: var(--accent-color, var(--accent));
         }
-        .card-head {
-            display: flex; justify-content: space-between; align-items: flex-start;
-            gap: 8px; margin-bottom: 12px;
+        .card-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+        .card-head h3 { margin: 0; font-size: 1rem; }
+        .pill {
+            font-size: .72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
         }
-        .card-head h3 { margin: 0; font-size: 1.05rem; }
-        .status-pill {
-            font-size: 0.75rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+        .pill.ok { background: rgba(61,214,140,.15); color: var(--ok); }
+        .pill.bad { background: rgba(240,113,120,.15); color: var(--bad); }
+        .pill.warn { background: rgba(230,180,80,.15); color: var(--warn); }
+        .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: .86rem; }
+        .kv > div { background: rgba(10,16,24,.55); border-radius: 8px; padding: 8px 10px; }
+        .kv .k { color: var(--muted); font-size: .72rem; margin-bottom: 2px; }
+        .badge {
+            display: inline-block; padding: 2px 8px; border-radius: 999px;
+            font-size: .72rem; border: 1px solid var(--border); background: #132033;
         }
-        .status-pill.ok { background: rgba(34,197,94,.15); color: var(--ok); }
-        .status-pill.bad { background: rgba(239,68,68,.15); color: var(--bad); }
-        .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.88rem; }
-        .kv div {
-            background: rgba(15,23,42,.55); border-radius: 8px; padding: 8px 10px;
-        }
-        .kv .k { color: var(--muted); font-size: 0.75rem; margin-bottom: 2px; }
-        .error-line {
-            margin-top: 10px; color: #fecaca; font-size: 0.82rem;
-            background: rgba(239,68,68,.12); border-radius: 8px; padding: 8px 10px;
-        }
-        .empty { color: var(--muted); text-align: center; padding: 40px 16px; }
-        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-        th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: right; }
-        th { color: var(--muted); font-weight: 600; }
-        .nav {
-            display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px;
-        }
-        .nav a {
-            padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
-            color: var(--muted); font-size: 0.9rem;
-        }
-        .nav a.active, .nav a:hover { color: var(--text); border-color: #3b82f6; }
         .flash {
-            background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.35);
-            color: #bbf7d0; padding: 10px 12px; border-radius: 8px; margin-bottom: 16px;
+            padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; font-size: .9rem;
         }
-        .form-card {
-            background: var(--bg-elevated); border: 1px solid var(--border);
-            border-radius: 12px; padding: 18px; max-width: 720px;
+        .flash.ok { background: rgba(61,214,140,.12); border: 1px solid rgba(61,214,140,.35); color: #b8f0d3; }
+        .flash.bad { background: rgba(240,113,120,.12); border: 1px solid rgba(240,113,120,.35); color: #ffc9cb; }
+        .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 14px; }
+        .field { display: grid; gap: 4px; }
+        .field label { color: var(--muted); font-size: .78rem; }
+        input, select, textarea {
+            background: #0c1420; border: 1px solid var(--border); color: var(--text);
+            border-radius: 8px; padding: 9px 11px; font: inherit; font-size: .9rem;
         }
+        textarea { min-height: 84px; resize: vertical; }
         .form-grid { display: grid; gap: 12px; }
         .form-grid.two { grid-template-columns: 1fr 1fr; }
-        label { display: block; color: var(--muted); font-size: 0.82rem; margin-bottom: 4px; }
-        input[type=text], input[type=url], input[type=number], input[type=color], select, textarea {
-            width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text);
-            border-radius: 8px; padding: 10px 12px; font-size: 0.95rem;
+        table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+        th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top; }
+        th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+        .tabs a {
+            padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted);
         }
-        textarea { min-height: 80px; resize: vertical; }
-        .check { display: flex; align-items: center; gap: 8px; color: var(--text); margin-top: 18px; }
-        .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
-        .btn-danger { background: #b91c1c; }
-        .btn-sm { padding: 6px 10px; font-size: 0.82rem; }
-        .group-title {
-            margin: 22px 0 10px; font-size: 1rem; color: var(--accent);
-            display: flex; align-items: center; gap: 8px;
+        .tabs a.active { background: rgba(57,186,230,.14); color: var(--text); border-color: var(--accent); }
+        .pager {
+            display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+            margin-top: 14px; color: var(--muted); font-size: .85rem;
         }
-        .hint { color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
-        .error-text { color: #fecaca; font-size: 0.8rem; margin-top: 4px; }
-        @media (max-width: 720px) {
-            .stats { grid-template-columns: 1fr; }
-            .alert-row { grid-template-columns: 1fr; }
-            .kv { grid-template-columns: 1fr; }
+        .pager .links { display: flex; gap: 6px; flex-wrap: wrap; }
+        .pager a, .pager span.current {
+            padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border);
+        }
+        .pager span.current { background: rgba(57,186,230,.16); color: var(--text); }
+        .empty { color: var(--muted); text-align: center; padding: 36px 12px; }
+        .error-line {
+            margin-top: 8px; color: #ffc9cb; font-size: .8rem;
+            background: rgba(240,113,120,.12); border-radius: 8px; padding: 8px 10px;
+        }
+        .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .mono { font-family: ui-monospace, Consolas, monospace; direction: ltr; text-align: left; }
+        .check { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+        @media (max-width: 980px) {
+            .shell { grid-template-columns: 1fr; }
+            .sidebar { position: relative; height: auto; border-left: 0; border-bottom: 1px solid var(--border); }
+            .side-nav { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+            .stats { grid-template-columns: 1fr 1fr; }
             .form-grid.two { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 560px) {
+            .stats { grid-template-columns: 1fr; }
+            .main { padding: 14px 12px 36px; }
         }
     </style>
     @stack('styles')
 </head>
 <body>
-    <div class="wrap">
-        <nav class="nav">
-            <a href="{{ route('hub.dashboard') }}" class="{{ request()->routeIs('hub.dashboard') ? 'active' : '' }}">لوحة المراقبة</a>
-            <a href="{{ route('hub.systems.index') }}" class="{{ request()->routeIs('hub.systems.*') ? 'active' : '' }}">إدارة الأنظمة / الروابط</a>
+<div class="shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-name">Monitor Hub</div>
+            <div class="brand-sub">مراقبة مركزية للأنظمة</div>
+        </div>
+        <nav class="side-nav">
+            <a href="{{ route('hub.dashboard') }}" class="{{ request()->routeIs('hub.dashboard') ? 'active' : '' }}"><span class="dot"></span>لوحة المراقبة</a>
+            <a href="{{ route('hub.activations') }}" class="{{ request()->routeIs('hub.activations') || request()->routeIs('hub.licenses.*') ? 'active' : '' }}"><span class="dot"></span>التفعيلات والتراخيص</a>
+            <a href="{{ route('hub.alerts') }}" class="{{ request()->routeIs('hub.alerts') ? 'active' : '' }}"><span class="dot"></span>التنبيهات</a>
+            <a href="{{ route('hub.logs') }}" class="{{ request()->routeIs('hub.logs') ? 'active' : '' }}"><span class="dot"></span>Laravel Logs</a>
+            <a href="{{ route('hub.systems.index') }}" class="{{ request()->routeIs('hub.systems.*') ? 'active' : '' }}"><span class="dot"></span>إدارة الأنظمة</a>
+            <a href="{{ route('hub.settings') }}" class="{{ request()->routeIs('hub.settings*') ? 'active' : '' }}"><span class="dot"></span>الإعدادات</a>
         </nav>
+    </aside>
+    <main class="main">
         @if(session('success'))
-            <div class="flash">{{ session('success') }}</div>
+            <div class="flash ok">{{ session('success') }}</div>
+        @endif
+        @if(session('error'))
+            <div class="flash bad">{{ session('error') }}</div>
         @endif
         @yield('content')
-    </div>
-    @stack('scripts')
+    </main>
+</div>
+@stack('scripts')
 </body>
 </html>
