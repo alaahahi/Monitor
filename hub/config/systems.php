@@ -23,7 +23,6 @@ return [
         'laravel_logs_path' => '/monitor/api/laravel-logs',
         'laravel_log_files_path' => '/monitor/api/laravel-log-files',
         'clear_logs_path' => '/monitor/api/clear-logs',
-        'license_status_path' => '/api/license/status',
     ],
 
     /*

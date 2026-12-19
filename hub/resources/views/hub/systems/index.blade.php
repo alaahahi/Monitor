@@ -55,7 +55,6 @@
                                 <td>
                                     <div class="actions">
                                         <a class="btn btn-ghost btn-sm" href="{{ route('hub.systems.edit', $system) }}">تعديل</a>
-                                        <a class="btn btn-ghost btn-sm" href="{{ route('hub.licenses.create', ['system' => $system->id]) }}">ترخيص</a>
                                         <form method="post" action="{{ route('hub.systems.toggle', $system) }}">@csrf<button class="btn btn-sm" type="submit">{{ $system->enabled ? 'إيقاف' : 'تفعيل' }}</button></form>
                                         @if($system->enabled)
                                             <a class="btn btn-ghost btn-sm" href="{{ route('hub.system', $system->slug) }}">مراقبة</a>

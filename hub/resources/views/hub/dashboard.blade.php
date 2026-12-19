@@ -8,6 +8,10 @@
     $totals = $snapshot['totals'] ?? ['total' => 0, 'online' => 0, 'offline' => 0];
     $polledAt = $snapshot['polled_at'] ?? null;
     $uptimes = collect($history)->pluck('uptime')->filter(fn ($v) => $v !== null);
+    $all = $projects->flatten(1);
+    $withAlerts = $all->filter(fn ($s) => ($s['ok'] ?? false) && ($s['alerts_count'] ?? 0) > 0)->count();
+    $healthy = max(0, $totals['online'] - $withAlerts);
+    $points = fn (string $key) => array_map(fn ($row) => ['label' => $row['label'], 'value' => $row[$key]], $series);
 @endphp
 
 <div class="topbar">
@@ -21,7 +25,6 @@
     <div class="actions">
         <a class="btn" href="{{ route('hub.dashboard', ['refresh' => 1]) }}">تحديث الآن</a>
         <a class="btn btn-ghost" href="{{ route('hub.systems.create') }}">+ نظام</a>
-        <a class="btn btn-ghost" href="{{ route('hub.licenses.create') }}">+ ترخيص</a>
     </div>
 </div>
 
@@ -32,6 +35,58 @@
     <div class="stat"><div class="label">نسبة التشغيل 24 ساعة</div><div class="value">{{ $uptimes->isEmpty() ? '—' : round($uptimes->avg(), 1).'%' }}</div></div>
     <div class="stat warn"><div class="label">تنبيهات حديثة</div><div class="value">{{ count($snapshot['alerts'] ?? []) }}</div></div>
 </div>
+
+@include('hub.partials.advice')
+
+<div class="section-head">
+    <h2>الرسوم البيانية</h2>
+    <div class="seg" role="group" aria-label="الفترة">
+        @foreach(\App\Services\HubStats::RANGES as $value => $text)
+            <a href="{{ route('hub.dashboard', ['range' => $value]) }}" class="{{ $range === $value ? 'active' : '' }}">{{ $text }}</a>
+        @endforeach
+    </div>
+</div>
+
+<div class="cols wide">
+    <div class="panel">
+        <h2>متوسط زمن استجابة المواقع <span class="meta">(ms)</span></h2>
+        <x-chart :points="$points('latency')" unit="ms" label="زمن الاستجابة"/>
+    </div>
+    <div class="panel">
+        <h2>حالة الأنظمة</h2>
+        <x-donut caption="نظام" :segments="[
+            ['label' => 'سليم', 'value' => $healthy, 'tone' => 'ok'],
+            ['label' => 'عليه تنبيهات', 'value' => $withAlerts, 'tone' => 'warn'],
+            ['label' => 'متوقف', 'value' => $totals['offline'], 'tone' => 'bad'],
+        ]"/>
+    </div>
+</div>
+
+<div class="cols">
+    <div class="panel">
+        <h2>نسبة التشغيل <span class="meta">(%)</span></h2>
+        <x-chart :points="$points('uptime')" unit="%" type="bars" tone="ok" :max="100" label="نسبة التشغيل"/>
+    </div>
+    <div class="panel">
+        <h2>الطلبات على المواقع</h2>
+        <x-chart :points="$points('requests')" unit="طلب" type="bars" tone="accent" label="عدد الطلبات"/>
+    </div>
+</div>
+
+@if($slowest->isNotEmpty())
+<div class="panel">
+    <h2>أبطأ المواقع آخر 24 ساعة</h2>
+    <ul class="ranks">
+        @foreach($slowest as $row)
+            <li>
+                <a href="{{ route('hub.performance', ['system' => $row['system']->slug]) }}">{{ $row['system']->name }}</a>
+                <div class="meter {{ $row['latency'] >= 1500 ? 'bad' : ($row['latency'] >= 700 ? 'warn' : '') }}"><i style="width: {{ max(3, round($row['latency'] * 100 / max(1, $slowest->max('latency')))) }}%"></i></div>
+                <strong class="num">{{ number_format($row['latency']) }}ms</strong>
+            </li>
+        @endforeach
+    </ul>
+</div>
+@endif
 
 @if($topErrors->isNotEmpty())
 <div class="panel">
@@ -71,25 +126,21 @@
 </div>
 @endif
 
-@if($dueLicenses->isNotEmpty())
-<div class="panel">
-    <h2>تراخيص برامج قريبة من الانتهاء</h2>
-    <table>
-        <tbody>
-            @foreach($dueLicenses as $license)
-                <tr>
-                    <td><strong>{{ $license->customer_name }}</strong></td>
-                    <td>{{ $license->system?->name ?? '—' }}</td>
-                    <td><span class="pill {{ $license->daysUntilRenewal() < 0 ? 'bad' : 'warn' }}">{{ $license->renewalLabel() }}</span></td>
-                    <td><a class="btn btn-ghost btn-sm" href="{{ route('hub.licenses.edit', $license) }}">تجديد</a></td>
-                </tr>
-            @endforeach
-        </tbody>
-    </table>
+@if($all->count() > 1)
+<div class="section-head">
+    <h2>المواقع</h2>
+    <div class="actions">
+        <div class="seg" role="group" aria-label="تصفية المواقع">
+            <button type="button" class="active" data-filter="all">الكل</button>
+            <button type="button" data-filter="problem">فيها مشاكل</button>
+        </div>
+        <input type="search" placeholder="ابحث باسم الموقع…" data-card-search aria-label="ابحث باسم الموقع">
+    </div>
 </div>
 @endif
 
 @forelse($projects as $projectKey => $systems)
+    <section data-group>
     <h2 style="font-size:1.02rem; margin:22px 0 12px;">{{ $templates[$projectKey]['name'] ?? $projectKey }} <span class="meta">({{ $systems->count() }})</span></h2>
     <div class="grid">
         @foreach($systems as $system)
@@ -104,7 +155,7 @@
                 $disk = data_get($record?->health, 'disk_used_percent');
                 $sslDays = $record?->ssl_expires_at ? (int) floor(now()->diffInDays($record->ssl_expires_at, false)) : null;
             @endphp
-            <a class="card {{ $ok ? '' : 'down' }}" href="{{ route('hub.system', $system['system_id']) }}" style="--accent-color: {{ $system['color'] ?? '#7c6cff' }}">
+            <a data-name="{{ mb_strtolower($system['name'].' '.$system['base_url']) }}" data-problem="{{ ! $ok || $hasAlerts ? 1 : 0 }}" class="card {{ $ok ? '' : 'down' }}" href="{{ route('hub.system', $system['system_id']) }}" style="--accent-color: {{ $system['color'] ?? '#7c6cff' }}">
                 <div class="card-head">
                     <div class="actions" style="flex-wrap:nowrap;">
                         <div class="avatar">{{ mb_strtoupper(mb_substr($system['name'], 0, 1)) }}</div>
@@ -145,6 +196,7 @@
             </a>
         @endforeach
     </div>
+    </section>
 @empty
     <div class="empty">لا توجد أنظمة مفعّلة. <a href="{{ route('hub.systems.index') }}">إدارة الأنظمة</a></div>
 @endforelse

@@ -5,15 +5,17 @@ namespace App\Http\Controllers\Hub;
 use App\Http\Controllers\Controller;
 use App\Models\HubCheck;
 use App\Models\HubError;
-use App\Models\HubLicense;
 use App\Models\HubSystem;
-use App\Services\LicenseActivationPoller;
+use App\Services\Advisor;
+use App\Services\HubStats;
 use App\Services\MonitorPoller;
 use App\Services\RemoteMonitorClient;
 use App\Services\ServerActivation;
 use App\Services\SystemsRegistry;
+use App\Services\TelegramNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class HubDashboardController extends Controller
@@ -22,7 +24,8 @@ class HubDashboardController extends Controller
         protected MonitorPoller $poller,
         protected SystemsRegistry $registry,
         protected RemoteMonitorClient $client,
-        protected LicenseActivationPoller $licensePoller
+        protected HubStats $stats,
+        protected Advisor $advisor
     ) {}
 
     public function index(Request $request): View
@@ -36,15 +39,28 @@ class HubDashboardController extends Controller
             ->sortBy(fn (array $s) => $s['ok'] ? (($s['alerts_count'] ?? 0) > 0 ? 1 : 2) : 0)
             ->values();
 
+        $records = HubSystem::query()->get()->keyBy('id');
+        $range = HubStats::range($request->query('range'));
+        $latency = $this->stats->latencyBySystem();
+        $enabled = $records->where('enabled', true);
+        $lastPollAt = Cache::get('hub:last_poll_at');
+
         return view('hub.dashboard', [
             'snapshot' => $snapshot,
+            'range' => $range,
+            'series' => $this->stats->series($range),
+            'slowest' => $enabled->filter(fn (HubSystem $s) => isset($latency[$s->id]))
+                ->sortByDesc(fn (HubSystem $s) => $latency[$s->id])->take(5)
+                ->map(fn (HubSystem $s) => ['system' => $s, 'latency' => $latency[$s->id]])->values(),
+            'advice' => $this->advisor->sort(array_merge(
+                $this->advisor->hub($lastPollAt, app(TelegramNotifier::class)->configured()),
+                $this->advisor->systems($enabled, $systems->pluck('ok', 'system_id')->all(), $latency)
+            )),
             'projects' => $systems->groupBy(fn (array $s) => $s['project_key'] ?? $s['name']),
             'history' => $this->history($systems->pluck('db_id')->filter()->all()),
-            'records' => HubSystem::query()->get()->keyBy('id'),
+            'records' => $records,
             'topErrors' => HubError::query()->with('system')->whereNull('resolved_at')
                 ->orderByDesc('last_seen_at')->limit(5)->get(),
-            'dueLicenses' => HubLicense::query()->with('system')
-                ->whereDate('renews_at', '<=', now()->addDays(30))->orderBy('renews_at')->limit(5)->get(),
             'templates' => config('systems.project_templates', []),
             'dueServers' => HubSystem::query()->whereNotNull('activated_until')->orderBy('activated_until')->get()
                 ->filter(fn (HubSystem $s) => ServerActivation::daysLeft($s) <= ServerActivation::warningDays($s))
@@ -92,29 +108,6 @@ class HubDashboardController extends Controller
         $alertsPage = null;
         $logsPayload = null;
         $logError = null;
-        $licenseInfo = null;
-
-        $licenseSnapshot = $this->licensePoller->snapshot(false);
-        foreach ($licenseSnapshot['systems'] ?? [] as $row) {
-            if (($row['system_id'] ?? null) === $slug) {
-                $licenseInfo = $row;
-                break;
-            }
-        }
-
-        if ($tab === 'license') {
-            // Force refresh single system via full snapshot if missing
-            if ($licenseInfo === null || $request->boolean('refresh')) {
-                $licenseSnapshot = $this->licensePoller->snapshot(true);
-                foreach ($licenseSnapshot['systems'] ?? [] as $row) {
-                    if (($row['system_id'] ?? null) === $slug) {
-                        $licenseInfo = $row;
-                        break;
-                    }
-                }
-            }
-        }
-
         if ($tab === 'alerts') {
             $alerts = $this->client->alerts($system, ['page' => $page, 'per_page' => $perPage]);
             $data = $alerts['data'] ?? [];
@@ -141,15 +134,26 @@ class HubDashboardController extends Controller
             $logsPayload = $logs['data'] ?? [];
         }
 
+        $record = $this->registry->findModel($slug);
+        $range = HubStats::range($request->query('range'));
+        $overview = $tab === 'overview' && $record;
+
         return view('hub.system', [
+            'range' => $range,
+            'series' => $overview ? $this->stats->series($range, $record->id) : [],
+            'outages' => $overview ? $this->stats->outages($record->id, $range) : [],
+            'advice' => $overview ? $this->advisor->systems(
+                [$record],
+                [$record->slug => (bool) ($result['ok'] ?? false)],
+                $this->stats->latencyBySystem()
+            ) : [],
             'system' => $system,
             'result' => $result,
             'tab' => $tab,
             'alertsPage' => $alertsPage,
             'logsPayload' => $logsPayload,
             'logError' => $logError,
-            'licenseInfo' => $licenseInfo,
-            'record' => $this->registry->findModel($slug),
+            'record' => $record,
         ]);
     }
 }

@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\HubError;
-use App\Models\HubLicense;
 use App\Models\HubSystem;
+use App\Models\User;
+use App\Models\HubCheck;
 use App\Services\ErrorGrouper;
+use App\Services\HubStats;
 use App\Services\LicenseIssuer;
 use App\Services\MonitorRunner;
 use App\Services\Redactor;
@@ -22,6 +24,9 @@ class HubTest extends TestCase
     use RefreshDatabase;
 
     private bool $down = false;
+
+    /** @var list<array<string, mixed>> */
+    private array $records = [];
 
     /** @var list<array<string, mixed>> */
     private array $entries = [];
@@ -49,9 +54,15 @@ class HubTest extends TestCase
                 str_contains($url, '/laravel-log-files') => Http::response(['files' => []]),
                 str_contains($url, '/laravel-logs') => Http::response(['entries' => $this->entries, 'total' => count($this->entries)]),
                 str_contains($url, '/health') => Http::response(['health' => ['disk_used_percent' => 40]]),
+                str_contains($url, '/monitor/api/logs') => Http::response(['records' => $this->records, 'total' => count($this->records)]),
                 default => Http::response([], 404),
             };
         });
+    }
+
+    private function signIn(): void
+    {
+        $this->actingAs(User::factory()->create());
     }
 
     private function system(): HubSystem
@@ -139,7 +150,7 @@ class HubTest extends TestCase
     public function test_renewal_reminder_is_sent_once(): void
     {
         $this->fakeRemote();
-        HubLicense::create(['hub_system_id' => $this->system()->id, 'customer_name' => 'Ali', 'renews_at' => now()->addDays(5)]);
+        $this->system()->update(['activation_cycle' => 'monthly', 'activated_until' => now()->addDays(5)]);
 
         $this->assertSame(1, app(ReminderService::class)->run());
         $this->assertSame(0, app(ReminderService::class)->run());
@@ -148,17 +159,17 @@ class HubTest extends TestCase
     public function test_every_page_renders_with_data(): void
     {
         $this->fakeRemote();
+        $this->signIn();
         $this->entries = [$this->entry('2026-12-19 10:00:00', 'Visible failure')];
         config(['systems.license_key_path' => storage_path('framework/testing/none.key')]);
         $system = $this->system();
-        $license = HubLicense::create(['hub_system_id' => $system->id, 'customer_name' => 'Ali', 'renews_at' => now()->addDays(5)]);
         app(MonitorRunner::class)->run(all: true);
 
         foreach ([
             '/', '/?refresh=1', '/servers', '/errors', '/alerts', '/logs', '/logs?system=all', '/logs?system=demo&date=2026-12-19',
-            '/activations', '/activations?tab=customers', '/settings', '/manage/systems', '/manage/systems/create',
-            "/manage/systems/{$system->id}/edit", '/licenses/create', "/licenses/{$license->id}/edit",
-            '/systems/demo', '/systems/demo?tab=logs', '/systems/demo?tab=license', '/systems/demo?tab=alerts',
+            '/settings', '/manage/systems', '/manage/systems/create', "/manage/systems/{$system->id}/edit",
+            '/systems/demo', '/systems/demo?tab=logs', '/systems/demo?tab=alerts',
+            '/?range=7d', '/?range=30d', '/?range=nonsense', '/systems/demo?range=7d', '/performance', '/performance?system=demo&date=2026-12-19',
         ] as $url) {
             $this->get($url)->assertOk();
         }
@@ -167,53 +178,148 @@ class HubTest extends TestCase
         $this->get('/logs?system=all')->assertSee('Visible failure');
     }
 
-    public function test_issued_key_is_delivered_and_accepted_by_the_agent_package(): void
+    public function test_history_turns_daily_counters_into_hourly_growth(): void
     {
-        $keyPath = storage_path('framework/testing/signing.key');
-        $installed = storage_path('framework/testing/installed.key');
-        @unlink($keyPath);
-        @unlink($installed);
-        config(['systems.license_key_path' => $keyPath]);
-        $issuer = app(LicenseIssuer::class);
-        $public = $issuer->generateKeys();
+        $this->travelTo('2026-12-19 12:30:00');
+        $system = $this->system();
+        foreach ([['10:00', 100, 200, true], ['10:30', 120, 400, true], ['11:00', 150, 600, true], ['11:30', null, null, false]] as [$time, $requests, $latency, $ok]) {
+            HubCheck::create([
+                'hub_system_id' => $system->id, 'ok' => $ok, 'latency_ms' => $latency, 'error' => $ok ? null : 'HTTP 500',
+                'summary' => $ok ? ['requests' => $requests] : null, 'checked_at' => "2026-12-19 {$time}:00",
+            ]);
+        }
 
-        $license = HubLicense::create([
-            'hub_system_id' => $this->system()->id, 'customer_name' => 'Ali',
-            'renews_at' => now()->addMonth(), 'domain' => parse_url(url('/'), PHP_URL_HOST),
-        ]);
+        $series = collect(app(HubStats::class)->series('24h'))->keyBy('label');
+        $this->assertCount(24, $series);
+        $this->assertNull($series['10:00']['requests'], 'the first reading has nothing to grow from');
+        $this->assertSame(30, $series['11:00']['requests']);
+        $this->assertSame(300, $series['10:00']['latency']);
+        $this->assertSame(50.0, $series['11:00']['uptime']);
+        $this->assertNull($series['09:00']['uptime']);
 
-        // Run the real agent routes inside this app, as the licensed system would.
-        config([
-            'monitor.license.public_key' => $public,
-            'monitor.license.path' => $installed,
-            'monitor.license.install_id_path' => storage_path('framework/testing/install-id'),
-            'monitor.enabled' => false,
-        ]);
+        $this->assertSame(150, app(HubStats::class)->series('7d')[6]['requests']);
+
+        $outages = app(HubStats::class)->outages($system->id, '24h');
+        $this->assertCount(1, $outages);
+        $this->assertNull($outages[0]['to']);
+    }
+
+    public function test_performance_page_reports_slow_routes_and_queries_without_bindings(): void
+    {
+        $record = fn (string $url, int $ms, int $status = 200, array $slow = []) => [
+            'type' => 'request', 'method' => 'GET', 'url' => $url, 'execution_time_ms' => $ms, 'status' => $status,
+            'timestamp' => '2026-12-19T09:15:00+03:00', 'queries' => ['query_count' => 3, 'slow_queries' => $slow],
+        ];
+        $this->records = [
+            $record('http://demo.test/orders/1', 100),
+            $record('http://demo.test/orders/2', 3000, 500, [['sql' => 'select * from orders where phone = ?', 'bindings' => ['0770000000'], 'time_ms' => 900]]),
+            $record('http://demo.test/', 700),
+        ];
+        $this->fakeRemote();
+        $this->system();
+        $this->signIn();
+
+        $this->get('/performance?date=2026-12-19')->assertOk()
+            ->assertSee('GET /orders/{id}')
+            ->assertSee('select * from orders where phone = ?')
+            ->assertDontSee('0770000000');
+
+        $report = app(\App\Services\Performance::class)->summarize($this->records);
+        $this->assertSame(700, $report['p50']);
+        $this->assertSame(3000, $report['p95']);
+        $this->assertSame(1, $report['failed']);
+        $this->assertSame(0.5, $report['apdex']);
+        $this->assertSame(2, $report['transactions'][0]['count']);
+    }
+
+    public function test_the_dashboard_suggests_what_to_fix(): void
+    {
+        $this->fakeRemote();
+        $this->signIn();
+        $this->system()->update(['health' => ['disk_used_percent' => 97, 'scheduler_last_run' => null]]);
+
+        $this->get('/')->assertOk()
+            ->assertSee('القرص ممتلئ 97%')
+            ->assertSee('الـ cron لا يعمل')
+            ->assertSee('السحب الدوري متوقف');
+    }
+
+    public function test_guests_reach_nothing_but_the_login_page(): void
+    {
+        $system = $this->system();
+        $id = $system->id;
+
+        foreach ([
+            '/', '/systems/demo', '/alerts', '/performance', '/logs', '/errors', '/servers', '/settings',
+            '/manage/systems', '/manage/systems/create', "/manage/systems/{$id}/edit",
+        ] as $url) {
+            $this->get($url)->assertRedirect('/login');
+        }
+
+        $this->post('/settings/migrate', ['mode' => 'fresh', 'confirm' => 1])->assertRedirect('/login');
+        $this->post("/servers/{$id}/close", ['closed' => 1])->assertRedirect('/login');
+        $this->delete("/manage/systems/{$id}")->assertRedirect('/login');
+        $this->post('/logs/clear')->assertRedirect('/login');
+        $this->getJson('/api/hub/snapshot')->assertUnauthorized();
+        $this->assertFalse((bool) $system->refresh()->activation_block);
+        $this->assertFalse($system->trashed());
+
+        $this->get('/login')->assertOk()->assertSee('name="password"', false);
+    }
+
+    public function test_login_logout_and_the_limit_on_wrong_passwords(): void
+    {
+        $user = User::factory()->create(['password' => 'right-password-1']);
+        $login = fn (string $password) => $this->post('/login', ['email' => $user->email, 'password' => $password]);
+
+        $login('wrong')->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $login('right-password-1')->assertRedirect('/');
+        $this->assertAuthenticatedAs($user);
+        $this->post('/logout')->assertRedirect('/login');
+        $this->assertGuest();
+
+        for ($i = 0; $i < 5; $i++) {
+            $login('wrong');
+        }
+        $login('right-password-1')->assertSessionHasErrors('email');
+        $this->assertGuest();
+    }
+
+    public function test_the_login_is_created_from_the_command_line(): void
+    {
+        $this->artisan('hub:user owner@example.com')
+            ->expectsQuestion('Password (10 characters or more)', 'short')
+            ->assertFailed();
+        $this->assertSame(0, User::count());
+
+        $this->artisan('hub:user Owner@Example.com')
+            ->expectsQuestion('Password (10 characters or more)', 'a-long-password')
+            ->expectsQuestion('Repeat the password', 'a-long-password')
+            ->assertSuccessful();
+
+        $this->post('/login', ['email' => 'owner@example.com', 'password' => 'a-long-password'])->assertRedirect('/');
+        $this->assertAuthenticated();
+    }
+
+    public function test_licensing_pages_are_gone(): void
+    {
+        foreach (['/activations', '/licenses', '/licenses/create'] as $url) {
+            $this->get($url)->assertNotFound();
+        }
+    }
+
+    public function test_the_agent_package_answers_what_the_hub_asks(): void
+    {
+        config(['monitor.enabled' => false]);
         $this->app->register(\MonitorHub\Agent\Providers\MonitorServiceProvider::class);
-
-        $first = $issuer->issue($license);
-        $this->postJson('/api/license/activate', ['license_key' => $first])->assertOk();
-        $this->getJson('/api/license/status')->assertOk()->assertJsonPath('license.valid', true);
-
-        $second = $issuer->renew($license, 12);
-        $this->postJson('/api/license/activate', ['license_key' => $second])->assertOk();
-        $this->assertGreaterThan(360, $this->getJson('/api/license/status')->json('license.days_remaining'));
-
-        // Old, tampered and foreign-domain keys are refused.
-        $this->postJson('/api/license/activate', ['license_key' => $first])->assertStatus(400);
-        $this->postJson('/api/license/activate', ['license_key' => substr($second, 0, -4).'AAAA'])->assertStatus(400);
-        $license->update(['domain' => 'other.example']);
-        $this->postJson('/api/license/activate', ['license_key' => $issuer->issue($license)])->assertStatus(400);
 
         foreach (['overview', 'status', 'laravel-logs', 'laravel-log-files', 'alerts', 'metrics', 'dates', 'logs'] as $endpoint) {
             $this->getJson('/monitor/api/'.$endpoint)->assertOk();
         }
         $this->get('/monitor/dashboard')->assertOk();
         $this->getJson('/monitor/api/health')->assertOk()->assertJsonStructure(['health' => ['disk_used_percent', 'php']]);
-
-        @unlink($keyPath);
-        @unlink($installed);
-        @unlink(storage_path('framework/testing/install-id'));
     }
 
     public function test_server_activation_is_pushed_and_the_site_shows_a_popup_after_it_ends(): void

@@ -58,11 +58,6 @@ class HubSystem extends Model
         ];
     }
 
-    public function licenses(): HasMany
-    {
-        return $this->hasMany(HubLicense::class, 'hub_system_id');
-    }
-
     public function checks(): HasMany
     {
         return $this->hasMany(HubCheck::class, 'hub_system_id');
@@ -101,9 +96,8 @@ class HubSystem extends Model
                 'laravel_logs' => $defaults['laravel_logs_path'] ?? '/monitor/api/laravel-logs',
                 'laravel_log_files' => $defaults['laravel_log_files_path'] ?? '/monitor/api/laravel-log-files',
                 'clear_logs' => $defaults['clear_logs_path'] ?? '/monitor/api/clear-logs',
-                'license_status' => $defaults['license_status_path'] ?? '/api/license/status',
-                'license_activate' => '/api/license/activate',
                 'health' => '/monitor/api/health',
+                'logs' => '/monitor/api/logs',
             ],
         ];
     }

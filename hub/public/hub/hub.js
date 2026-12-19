@@ -31,6 +31,40 @@
         });
     });
 
+    $('[data-show-more]')?.addEventListener('click', (event) => {
+        document.querySelectorAll('.advice [data-more]').forEach((item) => (item.hidden = false));
+        event.target.hidden = true;
+    });
+
+    // Filter and search the site cards; the choice survives the automatic refresh.
+    const cards = [...document.querySelectorAll('.card[data-name]')];
+    const search = $('[data-card-search]');
+    const chips = [...document.querySelectorAll('[data-filter]')];
+    if (search) {
+        let filter = sessionStorage.getItem('hub-filter') || 'all';
+        const apply = () => {
+            const term = search.value.trim().toLowerCase();
+            chips.forEach((chip) => chip.classList.toggle('active', chip.dataset.filter === filter));
+            cards.forEach((card) => {
+                card.hidden = !card.dataset.name.includes(term) || (filter === 'problem' && card.dataset.problem !== '1');
+            });
+            document.querySelectorAll('[data-group]').forEach((group) => {
+                group.hidden = !group.querySelector('.card:not([hidden])');
+            });
+        };
+        chips.forEach((chip) => chip.addEventListener('click', () => {
+            filter = chip.dataset.filter;
+            sessionStorage.setItem('hub-filter', filter);
+            apply();
+        }));
+        search.value = sessionStorage.getItem('hub-search') || '';
+        search.addEventListener('input', () => {
+            sessionStorage.setItem('hub-search', search.value);
+            apply();
+        });
+        apply();
+    }
+
     document.querySelectorAll('.card').forEach((card) => {
         card.addEventListener('pointermove', (event) => {
             const box = card.getBoundingClientRect();
@@ -113,7 +147,7 @@
     const every = Number(document.body.dataset.refresh || 0);
     if (every > 0) {
         setInterval(() => {
-            if (!document.hidden && !palette?.open) {
+            if (!document.hidden && !palette?.open && !document.activeElement?.matches('input, select, textarea')) {
                 sessionStorage.setItem('hub-quiet', '1');
                 window.location.reload();
             }

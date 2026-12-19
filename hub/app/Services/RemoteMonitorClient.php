@@ -17,6 +17,17 @@ class RemoteMonitorClient
     }
 
     /**
+     * The request records of one day, used for the performance page.
+     *
+     * @param  array<string, mixed>  $system
+     * @return array<string, mixed>
+     */
+    public function requestLogs(array $system, array $query = []): array
+    {
+        return $this->get($system, $system['paths']['logs'] ?? '/monitor/api/logs', $query);
+    }
+
+    /**
      * @param  array<string, mixed>  $system
      * @return array<string, mixed>
      */

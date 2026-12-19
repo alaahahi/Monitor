@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\HubLicense;
 use App\Models\HubSystem;
 
 class ReminderService
@@ -13,18 +12,6 @@ class ReminderService
     public function run(): int
     {
         $sent = 0;
-
-        foreach (HubLicense::query()->with('system')->get() as $license) {
-            $license->syncComputedStatus();
-            if ($license->status === 'active') {
-                continue;
-            }
-
-            $sent += (int) $this->telegram->once(
-                "license:{$license->id}:{$license->renews_at->toDateString()}:{$license->status}",
-                "📅 ترخيص {$license->customer_name} ({$license->system?->name}): {$license->renewalLabel()}"
-            );
-        }
 
         foreach (HubSystem::query()->whereNotNull('activated_until')->get() as $system) {
             $days = ServerActivation::daysLeft($system);

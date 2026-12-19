@@ -48,7 +48,7 @@
 <div class="panel">
     <h2>المفتاح العام للمواقع</h2>
     @if($publicKey)
-        <p class="meta">لتفعيل السيرفر ضع في <code>.env</code> للموقع <code>MONITOR_HUB_PUBLIC_KEY</code>، ولترخيص البرنامج <code>MONITOR_LICENSE_PUBLIC_KEY</code>، وبنفس القيمة:</p>
+        <p class="meta">لتفعيل السيرفر ضع هذه القيمة في <code>.env</code> للموقع باسم <code>MONITOR_HUB_PUBLIC_KEY</code>:</p>
         <textarea id="public-key" class="mono" style="width:100%; min-height:48px;" readonly>{{ $publicKey }}</textarea>
         <button type="button" class="btn btn-ghost btn-sm" data-copy="public-key">نسخ</button>
     @else
@@ -75,7 +75,7 @@
         <div class="flash ok" style="margin-bottom:14px;">كل الـ migrations منفّذة — لا يوجد معلّق.</div>
     @endif
 
-    <form method="post" action="{{ route('hub.settings.migrate') }}" class="form-grid" onsubmit="return confirm(document.getElementById('mode').value.includes('fresh') ? 'تحذير: migrate:fresh يحذف كل الجداول ثم يعيدها. متابعة؟' : 'تأكيد تشغيل migrate؟')">
+    <form method="post" action="{{ route('hub.settings.migrate') }}" class="form-grid" onsubmit="return confirm(document.getElementById('mode').value.includes('fresh') ? 'تحذير: migrate:fresh يحذف كل الجداول ثم يعيدها، ومنها حساب الدخول. متابعة؟' : 'تأكيد تشغيل migrate؟')">
         @csrf
         <div class="form-grid two">
             <div class="field">

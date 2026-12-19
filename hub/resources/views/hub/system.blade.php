@@ -8,6 +8,8 @@
     $summary = data_get($result, 'metrics.summary', []);
     $status = $result['status'] ?? [];
     $threads = $status['threads_connected'] ?? data_get($summary, 'threads_connected');
+    $points = fn (string $key) => array_map(fn ($row) => ['label' => $row['label'], 'value' => $row[$key]], $series);
+    $disk = data_get($record?->health, 'disk_used_percent');
 @endphp
 
 <div class="topbar">
@@ -36,12 +38,60 @@
 
 <div class="tabs">
     <a href="{{ route('hub.system', [$system['id'], 'tab' => 'overview']) }}" class="{{ $tab === 'overview' ? 'active' : '' }}">Overview</a>
-    <a href="{{ route('hub.system', [$system['id'], 'tab' => 'license']) }}" class="{{ $tab === 'license' ? 'active' : '' }}">الترخيص</a>
+    <a href="{{ route('hub.performance', ['system' => $system['id']]) }}">الأداء</a>
     <a href="{{ route('hub.system', [$system['id'], 'tab' => 'alerts']) }}" class="{{ $tab === 'alerts' ? 'active' : '' }}">Alerts</a>
     <a href="{{ route('hub.system', [$system['id'], 'tab' => 'logs']) }}" class="{{ $tab === 'logs' ? 'active' : '' }}">Laravel Logs</a>
 </div>
 
 @if($tab === 'overview')
+    @include('hub.partials.advice')
+
+    <div class="section-head">
+        <h2>الرسوم البيانية</h2>
+        <div class="seg" role="group" aria-label="الفترة">
+            @foreach(\App\Services\HubStats::RANGES as $value => $text)
+                <a href="{{ route('hub.system', [$system['id'], 'range' => $value]) }}" class="{{ $range === $value ? 'active' : '' }}">{{ $text }}</a>
+            @endforeach
+        </div>
+    </div>
+    <div class="cols">
+        <div class="panel">
+            <h2>زمن الاستجابة <span class="meta">(ms)</span></h2>
+            <x-chart :points="$points('latency')" unit="ms" label="زمن الاستجابة"/>
+        </div>
+        <div class="panel">
+            <h2>نسبة التشغيل <span class="meta">(%)</span></h2>
+            <x-chart :points="$points('uptime')" unit="%" type="bars" tone="ok" :max="100" label="نسبة التشغيل"/>
+        </div>
+        <div class="panel">
+            <h2>الطلبات</h2>
+            <x-chart :points="$points('requests')" unit="طلب" type="bars" label="عدد الطلبات"/>
+        </div>
+        <div class="panel">
+            <h2>الأخطاء البرمجية (Exceptions)</h2>
+            <x-chart :points="$points('exceptions')" unit="خطأ" type="bars" tone="bad" label="عدد الأخطاء"/>
+        </div>
+    </div>
+
+    @if($outages)
+        <div class="panel">
+            <h2>فترات التوقف</h2>
+            <table>
+                <thead><tr><th>من</th><th>إلى</th><th>المدة</th><th>السبب</th></tr></thead>
+                <tbody>
+                    @foreach($outages as $outage)
+                        <tr>
+                            <td class="meta">{{ $outage['from']->format('m/d H:i') }}</td>
+                            <td class="meta">{{ $outage['to']?->format('m/d H:i') ?? 'مستمر' }}</td>
+                            <td>{{ (int) $outage['from']->diffInMinutes($outage['to'] ?? now()) }} دقيقة</td>
+                            <td class="mono">{{ \Illuminate\Support\Str::limit($outage['error'] ?? '—', 90) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     <div class="panel">
         <h2>ملخص</h2>
         <div class="kv">
@@ -54,64 +104,15 @@
         </div>
         @if(!empty($record?->health) || $record?->ssl_expires_at)
             <h2 style="margin:16px 0 10px;">صحة السيرفر</h2>
+            @if($disk !== null)
+                <div class="meta" style="margin-bottom:4px;">القرص {{ $disk }}%</div>
+                <div class="meter {{ $disk >= 90 ? 'bad' : ($disk >= 75 ? 'warn' : '') }}" style="margin-bottom:12px;"><i style="width: {{ min(100, max(0, $disk)) }}%"></i></div>
+            @endif
             <div class="kv">
                 @foreach(['disk_used_percent' => 'القرص المستخدم %', 'disk_free' => 'المساحة الفارغة', 'php' => 'PHP', 'laravel' => 'Laravel', 'commit' => 'نسخة الكود', 'scheduler_last_run' => 'آخر تشغيل للـ cron', 'last_backup' => 'آخر نسخة احتياطية'] as $key => $text)
                     <div><div class="k">{{ $text }}</div><div>{{ data_get($record->health, $key) ?? '—' }}</div></div>
                 @endforeach
                 <div><div class="k">انتهاء SSL</div><div>{{ $record->ssl_expires_at?->format('Y-m-d') ?? '—' }}</div></div>
-            </div>
-        @endif
-        @if(!empty($licenseInfo))
-            @php
-                $lp = match($licenseInfo['state'] ?? '') {
-                    'valid' => 'ok', 'expiring' => 'warn', 'expired', 'inactive' => 'bad', default => 'warn'
-                };
-            @endphp
-            <div style="margin-top:14px;">
-                <span class="pill {{ $lp }}">ترخيص: {{ $licenseInfo['state'] ?? '—' }}</span>
-                <a class="btn btn-ghost btn-sm" href="{{ route('hub.system', [$system['id'], 'tab' => 'license']) }}">التفاصيل</a>
-            </div>
-        @endif
-    </div>
-@endif
-
-@if($tab === 'license')
-    <div class="panel">
-        <div class="topbar" style="margin-bottom:12px;">
-            <h2 style="margin:0;">تفعيل الترخيص (مثل Shipping)</h2>
-            <a class="btn btn-ghost btn-sm" href="{{ route('hub.system', ['slug' => $system['id'], 'tab' => 'license', 'refresh' => 1]) }}">تحديث</a>
-        </div>
-        @if(empty($licenseInfo))
-            <div class="empty">لا توجد بيانات ترخيص</div>
-        @else
-            @php
-                $lp = match($licenseInfo['state'] ?? '') {
-                    'valid' => 'ok', 'expiring' => 'warn', 'expired', 'inactive' => 'bad', default => 'warn'
-                };
-                $typeLabels = ['trial' => 'تجريبي', 'standard' => 'قياسي', 'premium' => 'مميز'];
-            @endphp
-            <div class="stats">
-                <div class="stat"><div class="label">الحالة</div><div class="value" style="font-size:1.1rem;"><span class="pill {{ $lp }}">{{ $licenseInfo['state'] }}</span></div></div>
-                <div class="stat"><div class="label">النوع</div><div class="value" style="font-size:1.1rem;">{{ $typeLabels[$licenseInfo['type'] ?? ''] ?? ($licenseInfo['type'] ?? '—') }}</div></div>
-                <div class="stat"><div class="label">ينتهي</div><div class="value" style="font-size:1.1rem;">{{ $licenseInfo['expires_at'] ?? (($licenseInfo['activated'] ?? false) ? 'دائم' : '—') }}</div></div>
-                <div class="stat"><div class="label">المتبقي</div><div class="value" style="font-size:1.1rem;">{{ $licenseInfo['days_remaining'] !== null ? $licenseInfo['days_remaining'].' يوم' : '—' }}</div></div>
-            </div>
-            <div class="kv">
-                <div><div class="k">Domain (license)</div><div>{{ $licenseInfo['domain'] ?? '—' }}</div></div>
-                <div><div class="k">Server domain</div><div>{{ $licenseInfo['server_domain'] ?? '—' }}</div></div>
-                <div><div class="k">Activated at</div><div>{{ $licenseInfo['activated_at'] ?? '—' }}</div></div>
-                <div><div class="k">Last verified</div><div>{{ $licenseInfo['last_verified_at'] ?? '—' }}</div></div>
-                <div><div class="k">Fingerprint</div><div class="mono" style="font-size:.75rem; word-break:break-all;">{{ $licenseInfo['fingerprint'] ?? '—' }}</div></div>
-                <div><div class="k">رسالة</div><div>{{ $licenseInfo['message'] ?? $licenseInfo['error'] ?? '—' }}</div></div>
-            </div>
-            <div class="actions" style="margin-top:14px;">
-                @if(($licenseInfo['state'] ?? '') !== 'unsupported')
-                    <a class="btn" href="{{ $licenseInfo['activate_url'] }}" target="_blank" rel="noopener">صفحة التفعيل</a>
-                    <a class="btn btn-ghost" href="{{ $licenseInfo['status_url'] }}" target="_blank" rel="noopener">صفحة الحالة</a>
-                @endif
-                @if(!empty($system['db_id']))
-                    <a class="btn btn-ghost" href="{{ route('hub.licenses.create', ['system' => $system['db_id']]) }}">ربط ترخيص زبون</a>
-                @endif
             </div>
         @endif
     </div>
