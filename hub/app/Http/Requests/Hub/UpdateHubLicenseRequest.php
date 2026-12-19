@@ -24,6 +24,9 @@ class UpdateHubLicenseRequest extends FormRequest
             'starts_at' => ['nullable', 'date'],
             'renews_at' => ['required', 'date'],
             'remind_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'domain' => ['nullable', 'string', 'max:190', 'regex:/^[A-Za-z0-9.\-]+$/'],
+            'fingerprint' => ['nullable', 'string', 'max:100'],
+            'type' => ['nullable', 'in:trial,standard,premium'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }

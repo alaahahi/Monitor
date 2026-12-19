@@ -91,6 +91,12 @@ class HubLicenseService
             'notes' => $data['notes'] ?? $existing?->notes,
         ];
 
+        foreach (['domain', 'fingerprint', 'type'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $payload[$field] = $data[$field] ?: ($field === 'type' ? 'standard' : null);
+            }
+        }
+
         $temp = new HubLicense($payload);
         $payload['status'] = $temp->computedStatus();
 

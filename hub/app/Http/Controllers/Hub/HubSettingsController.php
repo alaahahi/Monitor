@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Hub;
 
 use App\Http\Controllers\Controller;
 use App\Services\HubMigrationService;
+use App\Services\LicenseIssuer;
+use App\Services\TelegramNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class HubSettingsController extends Controller
@@ -20,6 +23,9 @@ class HubSettingsController extends Controller
 
         return view('hub.settings.index', [
             'migrationStatus' => $status,
+            'telegramReady' => app(TelegramNotifier::class)->configured(),
+            'lastPollAt' => Cache::get('hub:last_poll_at'),
+            'publicKey' => app(LicenseIssuer::class)->hasKeys() ? app(LicenseIssuer::class)->publicKey() : null,
             'app' => [
                 'name' => config('app.name'),
                 'env' => config('app.env'),
@@ -34,6 +40,13 @@ class HubSettingsController extends Controller
                 'clear_token_set' => filled(config('systems.clear_token')),
             ],
         ]);
+    }
+
+    public function telegramTest(TelegramNotifier $telegram): RedirectResponse
+    {
+        return $telegram->send('✅ رسالة تجريبية من Monitor Hub')
+            ? back()->with('success', 'وصلت الرسالة التجريبية إلى Telegram')
+            : back()->with('error', 'فشل الإرسال. تأكد من TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID');
     }
 
     public function migrate(Request $request): RedirectResponse

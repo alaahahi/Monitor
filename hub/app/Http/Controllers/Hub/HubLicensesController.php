@@ -8,9 +8,11 @@ use App\Http\Requests\Hub\UpdateHubLicenseRequest;
 use App\Models\HubLicense;
 use App\Models\HubSystem;
 use App\Services\HubLicenseService;
+use App\Services\LicenseIssuer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use RuntimeException;
 
 class HubLicensesController extends Controller
 {
@@ -81,6 +83,47 @@ class HubLicensesController extends Controller
         return redirect()
             ->route('hub.activations', ['tab' => 'customers'])
             ->with('success', 'تم تحديث الترخيص');
+    }
+
+    public function issue(HubLicense $license, LicenseIssuer $issuer): RedirectResponse
+    {
+        try {
+            $issuer->issue($license);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'صدر مفتاح الترخيص');
+    }
+
+    public function renew(Request $request, HubLicense $license, LicenseIssuer $issuer): RedirectResponse
+    {
+        $months = (int) $request->validate(['months' => ['required', 'integer', 'in:1,3,6,12']])['months'];
+
+        // Fail before moving the date, not after.
+        if (! $issuer->hasKeys()) {
+            return back()->with('error', 'لا يوجد مفتاح توقيع. شغّل: php artisan hub:license-keys');
+        }
+
+        try {
+            $issuer->renew($license, $months);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $delivery = $issuer->deliver($license);
+        $message = 'تم التجديد حتى '.$license->renews_at->toDateString();
+
+        return $delivery['ok']
+            ? back()->with('success', $message.' وتفعّل على النظام')
+            : back()->with('success', $message)->with('error', 'لم يُرسل للنظام: '.$delivery['message']);
+    }
+
+    public function deliver(HubLicense $license, LicenseIssuer $issuer): RedirectResponse
+    {
+        $result = $issuer->deliver($license);
+
+        return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
     public function destroy(HubLicense $license): RedirectResponse

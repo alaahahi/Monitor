@@ -31,6 +31,32 @@
 @endif
 
 <div class="panel">
+    <h2>السحب الدوري و Telegram</h2>
+    <div class="kv">
+        <div><div class="k">آخر سحب دوري</div><div>{{ $lastPollAt ? \Illuminate\Support\Carbon::parse($lastPollAt)->diffForHumans() : 'لم يعمل بعد' }}</div></div>
+        <div><div class="k">Telegram</div><div>{{ $telegramReady ? 'معرّف' : 'غير معرّف' }}</div></div>
+    </div>
+    @if(!$lastPollAt || \Illuminate\Support\Carbon::parse($lastPollAt)->lt(now()->subMinutes(5)))
+        <div class="error-line">السحب الدوري متوقف. محلياً شغّل <code>php artisan schedule:work</code>، وعلى الاستضافة أضف cron لـ <code>schedule:run</code>.</div>
+    @endif
+    <form method="post" action="{{ route('hub.settings.telegram') }}" style="margin-top:12px;">
+        @csrf
+        <button class="btn btn-ghost" type="submit">رسالة تجريبية</button>
+    </form>
+</div>
+
+<div class="panel">
+    <h2>المفتاح العام للمواقع</h2>
+    @if($publicKey)
+        <p class="meta">لتفعيل السيرفر ضع في <code>.env</code> للموقع <code>MONITOR_HUB_PUBLIC_KEY</code>، ولترخيص البرنامج <code>MONITOR_LICENSE_PUBLIC_KEY</code>، وبنفس القيمة:</p>
+        <textarea id="public-key" class="mono" style="width:100%; min-height:48px;" readonly>{{ $publicKey }}</textarea>
+        <button type="button" class="btn btn-ghost btn-sm" data-copy="public-key">نسخ</button>
+    @else
+        <p class="meta">لم يُنشأ مفتاح التوقيع بعد: <code>php artisan hub:license-keys</code></p>
+    @endif
+</div>
+
+<div class="panel">
     <h2>تشغيل Migrations</h2>
     <p class="meta" style="margin-top:0;">
         يشغّل migrations على قاعدة الـ Hub فقط (SQLite/MySQL المحلي) — لا يمس أنظمة shipping وغيرها.

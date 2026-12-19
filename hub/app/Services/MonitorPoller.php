@@ -3,8 +3,9 @@
 namespace App\Services;
 
 use App\Models\HubSystem;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
+use GuzzleHttp\TransferStats;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -35,11 +36,12 @@ class MonitorPoller
         }
 
         $systems = $this->registry->enabledSystems();
+        $polled = $this->pollMany($systems);
         $results = [];
         $alerts = [];
 
         foreach ($systems as $system) {
-            $result = $this->pollSystem($system);
+            $result = $polled[$system['id']];
             $results[] = $result;
 
             foreach ($result['alerts'] ?? [] as $alert) {
@@ -79,11 +81,54 @@ class MonitorPoller
      */
     public function pollSystem(array $system): array
     {
-        $timeout = (int) ($system['timeout_sec'] ?? config('systems.http_timeout', 12));
-        $path = $system['paths']['overview'] ?? '/monitor/api/overview';
-        $url = $system['base_url'].$path;
-        $started = microtime(true);
+        return $this->pollMany([$system])[$system['id']];
+    }
 
+    /**
+     * Polls in parallel, so one dead system does not delay the others.
+     *
+     * @param  list<array<string, mixed>>  $systems
+     * @return array<string, array<string, mixed>> keyed by system id
+     */
+    public function pollMany(array $systems): array
+    {
+        if ($systems === []) {
+            return [];
+        }
+
+        $latencies = [];
+        $responses = Http::pool(function (Pool $pool) use ($systems, &$latencies) {
+            foreach ($systems as $system) {
+                $id = $system['id'];
+                $pool->as($id)
+                    ->timeout((int) ($system['timeout_sec'] ?? config('systems.http_timeout', 12)))
+                    ->acceptJson()
+                    ->withOptions(['on_stats' => function (TransferStats $stats) use ($id, &$latencies) {
+                        $latencies[$id] = (int) round($stats->getTransferTime() * 1000);
+                    }])
+                    ->get($system['base_url'].($system['paths']['overview'] ?? '/monitor/api/overview'), [
+                        'date' => now()->toDateString(),
+                        'alert_limit' => 20,
+                    ]);
+            }
+        });
+
+        $results = [];
+        foreach ($systems as $system) {
+            $id = $system['id'];
+            $results[$id] = $this->mapResponse($system, $responses[$id] ?? null, $latencies[$id] ?? null);
+            $this->persistPollStatus($results[$id]);
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  array<string, mixed>  $system
+     * @return array<string, mixed>
+     */
+    protected function mapResponse(array $system, mixed $response, ?int $latency): array
+    {
         $base = [
             'system_id' => $system['id'],
             'db_id' => $system['db_id'] ?? null,
@@ -96,7 +141,7 @@ class MonitorPoller
             'polled_at' => now()->toIso8601String(),
             'ok' => false,
             'http_status' => null,
-            'latency_ms' => null,
+            'latency_ms' => $latency,
             'project' => null,
             'hostname' => null,
             'environment' => null,
@@ -108,69 +153,37 @@ class MonitorPoller
             'dashboard_url' => rtrim($system['base_url'], '/').'/monitor/dashboard',
         ];
 
-        try {
-            $response = Http::timeout($timeout)
-                ->acceptJson()
-                ->get($url, [
-                    'date' => now()->toDateString(),
-                    'alert_limit' => 20,
-                ]);
-
-            $latency = (int) round((microtime(true) - $started) * 1000);
-            $base['latency_ms'] = $latency;
-            $base['http_status'] = $response->status();
-
-            if (! $response->successful()) {
-                $base['error'] = 'HTTP '.$response->status();
-                $this->persistPollStatus($base);
-
-                return $base;
-            }
-
-            $payload = $response->json();
-            if (! is_array($payload)) {
-                $base['error'] = 'Invalid JSON response';
-                $this->persistPollStatus($base);
-
-                return $base;
-            }
-
-            $alerts = is_array($payload['alerts'] ?? null) ? $payload['alerts'] : [];
-
-            $result = array_merge($base, [
-                'ok' => true,
-                'project' => $payload['project'] ?? $system['name'],
-                'hostname' => $payload['hostname'] ?? null,
-                'environment' => $payload['environment'] ?? null,
-                'status' => is_array($payload['status'] ?? null) ? $payload['status'] : [],
-                'metrics' => is_array($payload['metrics'] ?? null) ? $payload['metrics'] : [],
-                'alerts' => $alerts,
-                'alerts_count' => count($alerts),
-                'error' => null,
-            ]);
-            $this->persistPollStatus($result);
-
-            return $result;
-        } catch (ConnectionException $e) {
-            $base['latency_ms'] = (int) round((microtime(true) - $started) * 1000);
-            $base['error'] = 'Connection timeout/failed: '.$e->getMessage();
-            $this->persistPollStatus($base);
-
-            return $base;
-        } catch (RequestException $e) {
-            $base['latency_ms'] = (int) round((microtime(true) - $started) * 1000);
-            $base['http_status'] = $e->response?->status();
-            $base['error'] = 'Request failed: '.$e->getMessage();
-            $this->persistPollStatus($base);
-
-            return $base;
-        } catch (Throwable $e) {
-            $base['latency_ms'] = (int) round((microtime(true) - $started) * 1000);
-            $base['error'] = $e->getMessage();
-            $this->persistPollStatus($base);
-
-            return $base;
+        if ($response instanceof Throwable) {
+            return array_merge($base, ['error' => 'Connection timeout/failed: '.$response->getMessage()]);
         }
+
+        if (! $response instanceof Response) {
+            return array_merge($base, ['error' => 'No response']);
+        }
+
+        $base['http_status'] = $response->status();
+
+        if (! $response->successful()) {
+            return array_merge($base, ['error' => 'HTTP '.$response->status()]);
+        }
+
+        $payload = $response->json();
+        if (! is_array($payload) || ! isset($payload['status'])) {
+            return array_merge($base, ['error' => 'Invalid JSON response']);
+        }
+
+        $alerts = is_array($payload['alerts'] ?? null) ? $payload['alerts'] : [];
+
+        return array_merge($base, [
+            'ok' => true,
+            'project' => $payload['project'] ?? $system['name'],
+            'hostname' => $payload['hostname'] ?? null,
+            'environment' => $payload['environment'] ?? null,
+            'status' => is_array($payload['status']) ? $payload['status'] : [],
+            'metrics' => is_array($payload['metrics'] ?? null) ? $payload['metrics'] : [],
+            'alerts' => $alerts,
+            'alerts_count' => count($alerts),
+        ]);
     }
 
     /**

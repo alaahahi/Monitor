@@ -23,6 +23,18 @@ class HubSystem extends Model
         'notes',
         'last_ok_at',
         'last_error',
+        'failure_streak',
+        'down_since',
+        'last_checked_at',
+        'errors_cursor',
+        'ssl_expires_at',
+        'ssl_checked_at',
+        'health',
+        'activation_cycle',
+        'activation_block',
+        'activated_until',
+        'activation_delivered_at',
+        'activation_error',
     ];
 
     protected function casts(): array
@@ -33,12 +45,27 @@ class HubSystem extends Model
             'poll_interval_sec' => 'integer',
             'timeout_sec' => 'integer',
             'last_ok_at' => 'datetime',
+            'failure_streak' => 'integer',
+            'down_since' => 'datetime',
+            'last_checked_at' => 'datetime',
+            'errors_cursor' => 'array',
+            'ssl_expires_at' => 'datetime',
+            'ssl_checked_at' => 'datetime',
+            'health' => 'array',
+            'activated_until' => 'date',
+            'activation_block' => 'boolean',
+            'activation_delivered_at' => 'datetime',
         ];
     }
 
     public function licenses(): HasMany
     {
         return $this->hasMany(HubLicense::class, 'hub_system_id');
+    }
+
+    public function checks(): HasMany
+    {
+        return $this->hasMany(HubCheck::class, 'hub_system_id');
     }
 
     public function normalizedBaseUrl(): string
@@ -75,6 +102,8 @@ class HubSystem extends Model
                 'laravel_log_files' => $defaults['laravel_log_files_path'] ?? '/monitor/api/laravel-log-files',
                 'clear_logs' => $defaults['clear_logs_path'] ?? '/monitor/api/clear-logs',
                 'license_status' => $defaults['license_status_path'] ?? '/api/license/status',
+                'license_activate' => '/api/license/activate',
+                'health' => '/monitor/api/health',
             ],
         ];
     }

@@ -56,6 +56,26 @@
             </div>
         </div>
 
+        <div class="form-grid two" style="margin-top:12px;">
+            <div class="field">
+                <label>دومين الترخيص (فارغ = دومين النظام)</label>
+                <input type="text" name="domain" dir="ltr" value="{{ old('domain', $license->domain) }}" placeholder="erp.example.com">
+                @error('domain') <div class="error-line">{{ $message }}</div> @enderror
+            </div>
+            <div class="field">
+                <label>النوع</label>
+                <select name="type">
+                    @foreach(['trial' => 'تجريبي', 'standard' => 'قياسي', 'premium' => 'مميز'] as $value => $text)
+                        <option value="{{ $value }}" @selected(old('type', $license->type ?: 'standard') === $value)>{{ $text }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="field">
+                <label>بصمة السيرفر (اختياري، من صفحة حالة الترخيص)</label>
+                <input type="text" name="fingerprint" dir="ltr" value="{{ old('fingerprint', $license->fingerprint) }}">
+            </div>
+        </div>
+
         <div class="field" style="margin-top:12px;">
             <label>ملاحظات</label>
             <textarea name="notes">{{ old('notes', $license->notes) }}</textarea>
@@ -67,4 +87,40 @@
         </div>
     </form>
 </div>
+
+@if($mode === 'edit')
+<div class="panel" style="max-width:780px;">
+    <h2>إصدار وتجديد المفتاح</h2>
+    <p class="meta">احفظ أي تعديل بالأعلى قبل الإصدار. المفتاح صالح حتى تاريخ التجديد {{ $license->renews_at?->format('Y-m-d') }}.</p>
+    <div class="actions">
+        <form method="post" action="{{ route('hub.licenses.issue', $license) }}">
+            @csrf
+            <button class="btn" type="submit">{{ $license->signed_key ? 'إعادة إصدار' : 'إصدار مفتاح' }}</button>
+        </form>
+        <form method="post" action="{{ route('hub.licenses.renew', $license) }}" class="actions" onsubmit="return confirm('تجديد الترخيص وإرسال المفتاح الجديد للنظام؟')">
+            @csrf
+            <select name="months">
+                @foreach([1 => 'شهر', 3 => '3 أشهر', 6 => '6 أشهر', 12 => 'سنة'] as $value => $text)
+                    <option value="{{ $value }}" @selected($value === 12)>{{ $text }}</option>
+                @endforeach
+            </select>
+            <button class="btn btn-warn" type="submit">تجديد وإرسال</button>
+        </form>
+        @if($license->signed_key)
+            <form method="post" action="{{ route('hub.licenses.deliver', $license) }}">
+                @csrf
+                <button class="btn btn-ghost" type="submit">إرسال للنظام</button>
+            </form>
+        @endif
+    </div>
+    @if($license->signed_key)
+        <div class="meta" style="margin:14px 0 4px;">
+            صدر {{ $license->issued_at?->format('Y-m-d H:i') }} ·
+            {{ $license->delivered_at ? 'تفعّل على النظام '.$license->delivered_at->format('Y-m-d H:i') : 'لم يُرسل بعد' }}
+        </div>
+        <textarea id="signed-key" class="mono" style="width:100%;" readonly>{{ $license->signed_key }}</textarea>
+        <button type="button" class="btn btn-ghost btn-sm" data-copy="signed-key">نسخ المفتاح</button>
+    @endif
+</div>
+@endif
 @endsection

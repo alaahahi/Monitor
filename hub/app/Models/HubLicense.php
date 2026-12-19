@@ -21,6 +21,12 @@ class HubLicense extends Model
         'remind_days',
         'status',
         'notes',
+        'domain',
+        'fingerprint',
+        'type',
+        'signed_key',
+        'issued_at',
+        'delivered_at',
     ];
 
     protected function casts(): array
@@ -29,6 +35,8 @@ class HubLicense extends Model
             'starts_at' => 'date',
             'renews_at' => 'date',
             'remind_days' => 'integer',
+            'issued_at' => 'datetime',
+            'delivered_at' => 'datetime',
         ];
     }
 

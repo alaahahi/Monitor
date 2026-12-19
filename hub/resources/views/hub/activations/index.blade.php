@@ -1,6 +1,6 @@
 @extends('layouts.hub')
 
-@section('title', 'التفعيلات والتراخيص')
+@section('title', 'تراخيص البرامج')
 
 @section('content')
 @php
@@ -18,9 +18,9 @@
 
 <div class="topbar">
     <div>
-        <h1>التفعيلات والتراخيص</h1>
+        <h1>تراخيص البرامج</h1>
         <div class="meta">
-            حالة تفعيل الأنظمة المرتبطة (مثل Shipping)
+            مفاتيح ترخيص البرنامج. اشتراك السيرفر في صفحة <a href="{{ route('hub.servers') }}">تفعيل السيرفرات</a>
             @if($polledAt)
                 · آخر فحص:
                 {{ \Illuminate\Support\Carbon::parse($polledAt)->timezone(config('app.timezone'))->format('Y-m-d H:i:s') }}
@@ -34,7 +34,7 @@
 </div>
 
 <div class="tabs">
-    <a href="{{ route('hub.activations', ['tab' => 'activations']) }}" class="{{ $tab === 'activations' ? 'active' : '' }}">تفعيلات الأنظمة</a>
+    <a href="{{ route('hub.activations', ['tab' => 'activations']) }}" class="{{ $tab === 'activations' ? 'active' : '' }}">حالة ترخيص الأنظمة</a>
     <a href="{{ route('hub.activations', ['tab' => 'customers']) }}" class="{{ $tab === 'customers' ? 'active' : '' }}">تراخيص الزبائن</a>
 </div>
 

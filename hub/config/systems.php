@@ -12,6 +12,8 @@ return [
 
     'clear_token' => env('HUB_CLEAR_TOKEN', env('MONITOR_CLEAR_TOKEN', '')),
 
+    'license_key_path' => env('HUB_LICENSE_KEY_PATH', storage_path('app/private/license-signing.key')),
+
     'poll_defaults' => [
         'interval_sec' => (int) env('HUB_POLL_INTERVAL', 60),
         'timeout_sec' => (int) env('HUB_HTTP_TIMEOUT', 12),
@@ -30,7 +32,8 @@ return [
     |--------------------------------------------------------------------------
     */
     'project_templates' => [
-        'shipping' => ['name' => 'Shipping ERP', 'color' => '#38bdf8'],
+        'shipping' => ['name' => 'Shipping ERP (قديم)', 'color' => '#38bdf8'],
+        'shipping-erp' => ['name' => 'Shipping ERP', 'color' => '#0f766e'],
         'vinstack-lite' => ['name' => 'VinStack Lite', 'color' => '#34d399'],
         'wa-queue' => ['name' => 'WA Queue', 'color' => '#fbbf24'],
         'copart' => ['name' => 'Copart', 'color' => '#f472b6'],

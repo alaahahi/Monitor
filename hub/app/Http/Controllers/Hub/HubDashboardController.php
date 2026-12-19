@@ -3,9 +3,14 @@
 namespace App\Http\Controllers\Hub;
 
 use App\Http\Controllers\Controller;
+use App\Models\HubCheck;
+use App\Models\HubError;
+use App\Models\HubLicense;
+use App\Models\HubSystem;
 use App\Services\LicenseActivationPoller;
 use App\Services\MonitorPoller;
 use App\Services\RemoteMonitorClient;
+use App\Services\ServerActivation;
 use App\Services\SystemsRegistry;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -26,20 +31,51 @@ class HubDashboardController extends Controller
             force: $request->boolean('refresh')
         );
 
-        $systems = $snapshot['systems'] ?? [];
-        $page = max(1, (int) $request->query('page', 1));
-        $perPage = 12;
-        $total = count($systems);
-        $slice = array_slice($systems, ($page - 1) * $perPage, $perPage);
-        $paginator = new LengthAwarePaginator($slice, $total, $perPage, $page, [
-            'path' => $request->url(),
-            'query' => $request->query(),
-        ]);
+        // Problems first: offline, then systems with alerts.
+        $systems = collect($snapshot['systems'] ?? [])
+            ->sortBy(fn (array $s) => $s['ok'] ? (($s['alerts_count'] ?? 0) > 0 ? 1 : 2) : 0)
+            ->values();
 
         return view('hub.dashboard', [
             'snapshot' => $snapshot,
-            'systemsPage' => $paginator,
+            'projects' => $systems->groupBy(fn (array $s) => $s['project_key'] ?? $s['name']),
+            'history' => $this->history($systems->pluck('db_id')->filter()->all()),
+            'records' => HubSystem::query()->get()->keyBy('id'),
+            'topErrors' => HubError::query()->with('system')->whereNull('resolved_at')
+                ->orderByDesc('last_seen_at')->limit(5)->get(),
+            'dueLicenses' => HubLicense::query()->with('system')
+                ->whereDate('renews_at', '<=', now()->addDays(30))->orderBy('renews_at')->limit(5)->get(),
+            'templates' => config('systems.project_templates', []),
+            'dueServers' => HubSystem::query()->whereNotNull('activated_until')->orderBy('activated_until')->get()
+                ->filter(fn (HubSystem $s) => ServerActivation::daysLeft($s) <= ServerActivation::warningDays($s))
+                ->values(),
         ]);
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return array<int, array{uptime: ?float, beats: list<bool>, latency: list<?int>}>
+     */
+    protected function history(array $ids): array
+    {
+        $since = now()->subDay();
+        $uptime = HubCheck::query()->whereIn('hub_system_id', $ids)->where('checked_at', '>=', $since)
+            ->selectRaw('hub_system_id, AVG(CASE WHEN ok THEN 100.0 ELSE 0 END) as uptime')
+            ->groupBy('hub_system_id')->pluck('uptime', 'hub_system_id');
+
+        $history = [];
+        foreach ($ids as $id) {
+            $recent = HubCheck::query()->where('hub_system_id', $id)->orderByDesc('checked_at')->orderByDesc('id')
+                ->limit(30)->get(['ok', 'latency_ms'])->reverse()->values();
+
+            $history[$id] = [
+                'uptime' => isset($uptime[$id]) ? round((float) $uptime[$id], 1) : null,
+                'beats' => $recent->pluck('ok')->all(),
+                'latency' => $recent->pluck('latency_ms')->all(),
+            ];
+        }
+
+        return $history;
     }
 
     public function show(Request $request, string $slug): View
@@ -113,6 +149,7 @@ class HubDashboardController extends Controller
             'logsPayload' => $logsPayload,
             'logError' => $logError,
             'licenseInfo' => $licenseInfo,
+            'record' => $this->registry->findModel($slug),
         ]);
     }
 }

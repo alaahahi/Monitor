@@ -1,0 +1,20 @@
+{
+    "name": "monitorhub/agent",
+    "description": "Monitoring, health and licensing agent for Laravel apps that report to Monitor Hub",
+    "type": "library",
+    "license": "proprietary",
+    "version": "1.0.0",
+    "require": {
+        "php": "^8.0",
+        "ext-sodium": "*",
+        "illuminate/support": "^9.0|^10.0|^11.0|^12.0"
+    },
+    "autoload": {
+        "psr-4": { "MonitorHub\\Agent\\": "src/" }
+    },
+    "extra": {
+        "laravel": {
+            "providers": ["MonitorHub\\Agent\\Providers\\MonitorServiceProvider"]
+        }
+    }
+}

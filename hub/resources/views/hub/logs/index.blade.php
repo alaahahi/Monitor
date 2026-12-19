@@ -14,6 +14,7 @@
     <div class="field">
         <label>النظام</label>
         <select name="system" required>
+            <option value="all" @selected($selectedSlug === 'all')>كل الأنظمة</option>
             @foreach($systems as $s)
                 <option value="{{ $s['id'] }}" @selected($selectedSlug === $s['id'])>{{ $s['name'] }}</option>
             @endforeach
@@ -35,6 +36,10 @@
                 <option value="{{ $f['file'] }}" @selected(($filters['file'] ?? '') === $f['file'])>{{ $f['file'] }}</option>
             @endforeach
         </select>
+    </div>
+    <div class="field">
+        <label>التاريخ</label>
+        <input type="date" name="date" value="{{ $filters['date'] ?? '' }}">
     </div>
     <div class="field">
         <label>بحث</label>
@@ -80,7 +85,17 @@
                     <tr>
                         <td class="meta">{{ $entry['timestamp'] ?? '—' }}</td>
                         <td><span class="pill {{ strtoupper($entry['level'] ?? '') === 'ERROR' ? 'bad' : 'warn' }}">{{ $entry['level'] ?? '—' }}</span></td>
-                        <td>{{ \Illuminate\Support\Str::limit($entry['message'] ?? ($entry['raw'] ?? '—'), 220) }}</td>
+                        <td>
+                            @if(!empty($entry['system_name']))<span class="badge">{{ $entry['system_name'] }}</span>@endif
+                            {{ \Illuminate\Support\Str::limit($entry['message'] ?? ($entry['raw'] ?? '—'), 220) }}
+                            @if(!empty($entry['raw']))
+                                <details>
+                                    <summary class="meta">التفاصيل</summary>
+                                    <pre class="trace" id="log-{{ $loop->index }}">{{ \App\Services\Redactor::clean($entry['raw']) }}</pre>
+                                    <button type="button" class="btn btn-ghost btn-sm" data-copy="log-{{ $loop->index }}">نسخ</button>
+                                </details>
+                            @endif
+                        </td>
                     </tr>
                 @endforeach
             </tbody>

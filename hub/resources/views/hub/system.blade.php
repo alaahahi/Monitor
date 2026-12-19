@@ -52,6 +52,15 @@
             <div><div class="k">Queue failed</div><div>{{ $summary['queue_failed_count'] ?? 0 }}</div></div>
             <div><div class="k">Base URL</div><div class="mono">{{ $system['base_url'] }}</div></div>
         </div>
+        @if(!empty($record?->health) || $record?->ssl_expires_at)
+            <h2 style="margin:16px 0 10px;">صحة السيرفر</h2>
+            <div class="kv">
+                @foreach(['disk_used_percent' => 'القرص المستخدم %', 'disk_free' => 'المساحة الفارغة', 'php' => 'PHP', 'laravel' => 'Laravel', 'commit' => 'نسخة الكود', 'scheduler_last_run' => 'آخر تشغيل للـ cron', 'last_backup' => 'آخر نسخة احتياطية'] as $key => $text)
+                    <div><div class="k">{{ $text }}</div><div>{{ data_get($record->health, $key) ?? '—' }}</div></div>
+                @endforeach
+                <div><div class="k">انتهاء SSL</div><div>{{ $record->ssl_expires_at?->format('Y-m-d') ?? '—' }}</div></div>
+            </div>
+        @endif
         @if(!empty($licenseInfo))
             @php
                 $lp = match($licenseInfo['state'] ?? '') {

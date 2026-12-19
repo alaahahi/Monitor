@@ -11,6 +11,26 @@ class HubSystemSeeder extends Seeder
     {
         $rows = [
             [
+                'slug' => 'shipping-erp-local',
+                'project_key' => 'shipping-erp',
+                'name' => 'Shipping ERP (Local)',
+                'base_url' => 'https://shipping-erp.test',
+                'enabled' => true,
+                'color' => '#0f766e',
+                'tags' => ['local', 'erp', 'laravel12'],
+                'notes' => 'نظام Shipping-ERP الحالي — يحتاج app/Monitor على المشروع',
+            ],
+            [
+                'slug' => 'shipping-erp-production',
+                'project_key' => 'shipping-erp',
+                'name' => 'Shipping ERP (Production)',
+                'base_url' => 'https://erp.intellij-app.com',
+                'enabled' => false,
+                'color' => '#0f766e',
+                'tags' => ['production', 'erp'],
+                'notes' => 'فعّل بعد نشر موديل Monitor على السيرفر',
+            ],
+            [
                 'slug' => 'shipping-local',
                 'project_key' => 'shipping',
                 'name' => 'Shipping ERP (Local)',
