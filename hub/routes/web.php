@@ -28,6 +28,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/logs/clear', [HubLogsController::class, 'clear'])->name('hub.logs.clear');
     Route::get('/errors', [HubErrorsController::class, 'index'])->name('hub.errors');
     Route::post('/errors/{error}/toggle', [HubErrorsController::class, 'toggle'])->name('hub.errors.toggle');
+    Route::post('/settings/telegram', [HubSettingsController::class, 'telegramSave'])->name('hub.settings.telegram.save');
     Route::post('/settings/telegram-test', [HubSettingsController::class, 'telegramTest'])->name('hub.settings.telegram');
     Route::get('/servers', [HubServerActivationsController::class, 'index'])->name('hub.servers');
     Route::put('/servers/{system}', [HubServerActivationsController::class, 'update'])->name('hub.servers.update');

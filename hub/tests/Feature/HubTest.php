@@ -13,6 +13,7 @@ use App\Services\MonitorRunner;
 use App\Services\Redactor;
 use App\Services\ReminderService;
 use App\Services\ServerActivation;
+use App\Services\TelegramNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -301,6 +302,31 @@ class HubTest extends TestCase
 
         $this->post('/login', ['email' => 'owner@example.com', 'password' => 'a-long-password'])->assertRedirect('/');
         $this->assertAuthenticated();
+    }
+
+    public function test_telegram_is_set_up_from_the_settings_page(): void
+    {
+        $path = storage_path('framework/testing/telegram.json');
+        @unlink($path);
+        config(['services.telegram' => ['bot_token' => '', 'chat_id' => ''], 'systems.telegram_path' => $path]);
+        $token = '123456:'.str_repeat('a', 35);
+        Http::fake([
+            '*/getUpdates' => Http::response(['result' => [['message' => ['chat' => ['id' => 987]]]]]),
+            '*/sendMessage' => Http::response(['ok' => true]),
+        ]);
+        $this->signIn();
+        $this->assertFalse(app(TelegramNotifier::class)->configured());
+
+        $this->post('/settings/telegram', ['bot_token' => 'nonsense'])->assertSessionHasErrors('bot_token');
+        $this->assertArrayNotHasKey('bot_token', session()->getOldInput());
+
+        $this->post('/settings/telegram', ['bot_token' => $token])->assertSessionHas('success');
+        $this->assertSame(['bot_token' => $token, 'chat_id' => '987'], app(TelegramNotifier::class)->credentials());
+        $this->assertStringNotContainsString($token, file_get_contents($path));
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'sendMessage') && $r['chat_id'] === '987');
+        $this->get('/settings')->assertOk()->assertDontSee($token);
+
+        @unlink($path);
     }
 
     public function test_licensing_pages_are_gone(): void

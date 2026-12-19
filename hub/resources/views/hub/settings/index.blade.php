@@ -39,10 +39,28 @@
     @if(!$lastPollAt || \Illuminate\Support\Carbon::parse($lastPollAt)->lt(now()->subMinutes(5)))
         <div class="error-line">السحب الدوري متوقف. محلياً شغّل <code>php artisan schedule:work</code>، وعلى الاستضافة أضف cron لـ <code>schedule:run</code>.</div>
     @endif
-    <form method="post" action="{{ route('hub.settings.telegram') }}" style="margin-top:12px;">
+    @if($errors->any())
+        <div class="flash bad" style="margin-top:12px;" role="alert">{{ $errors->first() }}</div>
+    @endif
+    <form method="post" action="{{ route('hub.settings.telegram.save') }}" class="toolbar" style="margin:14px 0 8px;">
         @csrf
-        <button class="btn btn-ghost" type="submit">رسالة تجريبية</button>
+        <div class="field" style="flex:1; min-width:220px;">
+            <label for="bot_token">توكن البوت {{ $telegramReady ? '(محفوظ، اكتب جديداً لتغييره)' : '' }}</label>
+            <input type="password" name="bot_token" id="bot_token" dir="ltr" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+            <label for="chat_id">رقم المحادثة (اختياري)</label>
+            <input type="text" name="chat_id" id="chat_id" dir="ltr" autocomplete="off">
+        </div>
+        <button class="btn" type="submit">حفظ وإرسال تجربة</button>
     </form>
+    <p class="meta">أنشئ بوت من <code>@BotFather</code> وانسخ التوكن، وابعت للبوت أي رسالة، ثم احفظ. رقم المحادثة يُكتشف وحده.</p>
+    @if($telegramReady)
+        <form method="post" action="{{ route('hub.settings.telegram') }}">
+            @csrf
+            <button class="btn btn-ghost" type="submit">رسالة تجريبية</button>
+        </form>
+    @endif
 </div>
 
 <div class="panel">

@@ -42,11 +42,32 @@ class HubSettingsController extends Controller
         ]);
     }
 
+    public function telegramSave(Request $request, TelegramNotifier $telegram): RedirectResponse
+    {
+        $data = $request->validate([
+            'bot_token' => ['required', 'regex:/^\d+:[A-Za-z0-9_-]{20,}$/'],
+            'chat_id' => ['nullable', 'regex:/^(-?\d+|@\w+)$/'],
+        ], [
+            'bot_token.required' => 'أدخل توكن البوت',
+            'bot_token.regex' => 'التوكن غير صحيح. انسخه كاملاً من BotFather',
+            'chat_id.regex' => 'رقم المحادثة غير صحيح',
+        ]);
+
+        $chatId = $data['chat_id'] ?? $telegram->latestChatId($data['bot_token']);
+        if (! $chatId) {
+            return back()->with('error', 'ما لقيت محادثة. ابعت أي رسالة للبوت من Telegram ثم احفظ مرة ثانية');
+        }
+
+        $telegram->save($data['bot_token'], $chatId);
+
+        return $this->telegramTest($telegram);
+    }
+
     public function telegramTest(TelegramNotifier $telegram): RedirectResponse
     {
         return $telegram->send('✅ رسالة تجريبية من Monitor Hub')
             ? back()->with('success', 'وصلت الرسالة التجريبية إلى Telegram')
-            : back()->with('error', 'فشل الإرسال. تأكد من TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID');
+            : back()->with('error', 'فشل الإرسال. تأكد من التوكن ورقم المحادثة');
     }
 
     public function migrate(Request $request): RedirectResponse

@@ -84,7 +84,7 @@ class Advisor
         }
 
         if (! $telegram) {
-            $advice[] = ['level' => 'info', 'title' => 'تنبيهات Telegram غير مفعّلة', 'text' => 'اضبط TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID ليصلك خبر التوقف فوراً.', 'url' => route('hub.settings')];
+            $advice[] = ['level' => 'info', 'title' => 'تنبيهات Telegram غير مفعّلة', 'text' => 'أضف توكن البوت من الإعدادات ليصلك خبر التوقف فوراً.', 'url' => route('hub.settings')];
         }
 
         return $advice;
