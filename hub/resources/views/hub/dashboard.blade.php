@@ -73,6 +73,44 @@
     </div>
 </div>
 
+<div class="panel">
+    <h2>الأخطاء (exceptions) على المواقع</h2>
+    <x-chart :points="$points('exceptions')" unit="خطأ" type="bars" tone="bad" label="عدد الأخطاء"/>
+</div>
+
+@if($all->count() > 1)
+<div class="panel">
+    <h2>مقارنة المواقع</h2>
+    <table>
+        <thead><tr><th>الموقع</th><th>الحالة</th><th>تشغيل 24 ساعة</th><th>الاستجابة</th><th>أخطاء مفتوحة</th><th>القرص</th><th>SSL</th><th>التفعيل</th></tr></thead>
+        <tbody>
+            @foreach($all->sortBy(fn ($s) => [(int) $s['ok'], $history[$s['db_id'] ?? 0]['uptime'] ?? 101]) as $row)
+                @php
+                    $id = $row['db_id'] ?? 0;
+                    $record = $records[$id] ?? null;
+                    $uptime = $history[$id]['uptime'] ?? null;
+                    $ms = $latency[$id] ?? null;
+                    $errors = (int) ($openErrors[$id] ?? 0);
+                    $disk = data_get($record?->health, 'disk_used_percent');
+                    $ssl = $record?->ssl_expires_at ? (int) floor(now()->diffInDays($record->ssl_expires_at, false)) : null;
+                    $left = $record ? \App\Services\ServerActivation::daysLeft($record) : null;
+                @endphp
+                <tr>
+                    <td><a href="{{ route('hub.system', $row['system_id']) }}">{{ $row['name'] }}</a></td>
+                    <td><span class="pill {{ $row['ok'] ? 'ok' : 'bad' }}">{{ $row['ok'] ? 'يعمل' : 'متوقف' }}</span></td>
+                    <td class="num">{{ $uptime === null ? '—' : $uptime.'%' }}</td>
+                    <td class="num">{{ $ms === null ? '—' : number_format($ms).'ms' }}</td>
+                    <td class="num">{{ $errors }}</td>
+                    <td class="num">{{ $disk === null ? '—' : $disk.'%' }}</td>
+                    <td class="num">{{ $ssl === null ? '—' : $ssl.' يوم' }}</td>
+                    <td>{{ $record?->activation_block ? 'مغلق' : ($left === null ? '—' : ($left < 0 ? 'منتهي' : $left.' يوم')) }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+</div>
+@endif
+
 @if($slowest->isNotEmpty())
 <div class="panel">
     <h2>أبطأ المواقع آخر 24 ساعة</h2>

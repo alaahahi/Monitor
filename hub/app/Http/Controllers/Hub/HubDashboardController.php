@@ -45,7 +45,13 @@ class HubDashboardController extends Controller
         $enabled = $records->where('enabled', true);
         $lastPollAt = Cache::get('hub:last_poll_at');
 
+        $history = $this->history($systems->pluck('db_id')->filter()->all());
+
         return view('hub.dashboard', [
+            'latency' => $latency,
+            'openErrors' => HubError::query()->whereNull('resolved_at')
+                ->selectRaw('hub_system_id, count(*) as total')->groupBy('hub_system_id')
+                ->toBase()->pluck('total', 'hub_system_id'),
             'snapshot' => $snapshot,
             'range' => $range,
             'series' => $this->stats->series($range),
@@ -57,7 +63,7 @@ class HubDashboardController extends Controller
                 $this->advisor->systems($enabled, $systems->pluck('ok', 'system_id')->all(), $latency)
             )),
             'projects' => $systems->groupBy(fn (array $s) => $s['project_key'] ?? $s['name']),
-            'history' => $this->history($systems->pluck('db_id')->filter()->all()),
+            'history' => $history,
             'records' => $records,
             'topErrors' => HubError::query()->with('system')->whereNull('resolved_at')
                 ->orderByDesc('last_seen_at')->limit(5)->get(),

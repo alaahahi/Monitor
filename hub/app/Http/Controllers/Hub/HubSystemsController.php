@@ -7,6 +7,8 @@ use App\Http\Requests\Hub\StoreHubSystemRequest;
 use App\Http\Requests\Hub\UpdateHubSystemRequest;
 use App\Models\HubSystem;
 use App\Services\HubSystemService;
+use App\Services\SystemProbe;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -33,6 +35,13 @@ class HubSystemsController extends Controller
             'groups' => $groups,
             'templates' => config('systems.project_templates', []),
         ]);
+    }
+
+    public function probe(\Illuminate\Http\Request $request, SystemProbe $probe): JsonResponse
+    {
+        $data = $request->validate(['base_url' => ['required', 'url:http,https', 'max:255']]);
+
+        return response()->json($probe->check($data['base_url']));
     }
 
     public function create(): View

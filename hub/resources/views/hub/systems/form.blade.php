@@ -61,6 +61,10 @@
                 <div>
                     <label>Base URL</label>
                     <input type="url" name="base_url" value="{{ old('base_url', $system->base_url) }}" placeholder="https://example.com" required style="direction:ltr; text-align:left;">
+                    <div class="actions" style="margin-top:8px;">
+                        <button type="button" class="btn btn-ghost btn-sm" id="probe" data-url="{{ route('hub.systems.probe') }}" data-create="{{ $mode === 'create' ? 1 : 0 }}">فحص الرابط</button>
+                        <span id="probe_result" role="status"></span>
+                    </div>
                     <div class="hint">بدون slash نهائي — Hub يستدعي /monitor/api/overview</div>
                     @error('base_url') <div class="error-text">{{ $message }}</div> @enderror
                 </div>
@@ -141,5 +145,50 @@
         syncProjectKey();
     });
     syncProjectKey();
+
+    const probe = document.getElementById('probe');
+    const urlInput = document.querySelector('input[name="base_url"]');
+    const result = document.getElementById('probe_result');
+
+    async function runProbe() {
+        const url = urlInput.value.trim();
+        if (!url) return;
+        probe.disabled = true;
+        result.className = 'meta';
+        result.textContent = 'جاري الفحص…';
+        try {
+            const response = await fetch(probe.dataset.url, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify({ base_url: url }),
+            });
+            const data = await response.json();
+            if (urlInput.value.trim() !== url) return; // the address changed meanwhile
+            result.className = 'pill ' + (data.ok ? 'ok' : 'bad');
+            result.textContent = data.message || 'تعذر الفحص';
+            // A new site that answers is filled in and monitored right away.
+            if (data.ok && probe.dataset.create === '1') {
+                document.querySelector('input[name="enabled"]').checked = true;
+                const name = document.querySelector('input[name="name"]');
+                if (data.name && !name.dataset.touched) {
+                    const label = document.querySelector('input[name="instance_label"]')?.value;
+                    name.value = data.name + (label ? ' (' + label + ')' : '');
+                    name.dataset.touched = '1';
+                }
+            }
+        } catch (e) {
+            result.className = 'pill bad';
+            result.textContent = 'تعذر الفحص. حدّث الصفحة وحاول مرة ثانية.';
+        } finally {
+            probe.disabled = false;
+        }
+    }
+
+    probe?.addEventListener('click', runProbe);
+    urlInput?.addEventListener('change', runProbe);
 </script>
 @endpush

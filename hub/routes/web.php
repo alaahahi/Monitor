@@ -43,6 +43,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/systems', [HubSystemsController::class, 'index'])->name('index');
         Route::get('/systems/create', [HubSystemsController::class, 'create'])->name('create');
         Route::post('/systems', [HubSystemsController::class, 'store'])->name('store');
+        Route::post('/systems/probe', [HubSystemsController::class, 'probe'])->middleware('throttle:30,1')->name('probe');
         Route::get('/systems/{system}/edit', [HubSystemsController::class, 'edit'])->name('edit');
         Route::put('/systems/{system}', [HubSystemsController::class, 'update'])->name('update');
         Route::delete('/systems/{system}', [HubSystemsController::class, 'destroy'])->name('destroy');

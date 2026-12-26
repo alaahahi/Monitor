@@ -176,7 +176,25 @@ class HubTest extends TestCase
         }
 
         $this->get('/errors')->assertSee('Visible failure');
+        HubSystem::create(['slug' => 'second', 'project_key' => 'demo', 'name' => 'Second', 'base_url' => 'http://second.test', 'enabled' => true]);
+        $this->get('/?refresh=1')->assertSee('مقارنة المواقع')->assertSee('exceptions');
         $this->get('/logs?system=all')->assertSee('Visible failure');
+    }
+
+    public function test_a_url_is_checked_before_the_site_is_added(): void
+    {
+        $this->signIn();
+        Http::fake([
+            'good.test/*' => Http::response(['project' => 'Good Shop', 'status' => ['database' => 'x']]),
+            'bare.test/*' => Http::response('', 404),
+            'other.test/*' => Http::response('<html>hello</html>'),
+        ]);
+        $probe = fn (string $url) => $this->postJson('/manage/systems/probe', ['base_url' => $url]);
+
+        $probe('https://good.test/')->assertOk()->assertJson(['ok' => true, 'name' => 'Good Shop']);
+        $probe('https://bare.test')->assertJson(['ok' => false]);
+        $probe('https://other.test')->assertJson(['ok' => false]);
+        $probe('file:///etc/passwd')->assertStatus(422);
     }
 
     public function test_history_turns_daily_counters_into_hourly_growth(): void
